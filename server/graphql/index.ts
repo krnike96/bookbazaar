@@ -37,6 +37,18 @@ export const typeDefs = `#graphql
     category: Category!
   }
 
+  type CartItem {
+    id: ID!
+    quantity: Int!
+    book: Book!
+  }
+
+  type Cart {
+    id: ID!
+    userId: ID!
+    items: [CartItem!]!
+  }
+
   type AuthResponse {
     token: String!
     user: User!
@@ -66,11 +78,20 @@ export const typeDefs = `#graphql
     books(filters: BookFiltersInput): [Book!]!
     book(id: ID!): Book!
     categories: [Category!]!
+
+    # Cart Queries
+    getCart: Cart!
   }
 
   type Mutation {
     signup(input: SignupInput!): AuthResponse!
     login(input: LoginInput!): AuthResponse!
+
+    # Cart Mutations
+    addItemToCart(bookId: ID!, quantity: Int!): Cart!
+    updateCartItemQuantity(itemId: ID!, quantity: Int!): Cart!
+    removeItemFromCart(itemId: ID!): Cart!
+    clearCart: Cart!
   }
 `;
 
@@ -79,43 +100,31 @@ export const typeDefs = `#graphql
  */
 export const resolvers = {
   Query: {
-    healthCheck: () => {
-      return 'Book Bazaar Core GraphQL Engine is fully operational.';
-    },
+    healthCheck: () => 'Book Bazaar Core GraphQL Engine is fully operational.',
     
     me: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) return null;
       return prisma.user.findUnique({ where: { id: context.userId } });
     },
 
-    /**
-     * Resolves multiple books, applying optional filters if provided.
-     */
-    books: async (
-      _parent: unknown,
-      { filters }: { filters?: BookFilters },
-      context: GraphQLContext
-    ) => {
+    books: async (_parent: unknown, { filters }: { filters?: BookFilters }, context: GraphQLContext) => {
       return context.services.book.findMany(filters || {});
     },
 
-    /**
-     * Resolves a single book record by its unique primary ID.
-     */
-    book: async (
-      _parent: unknown,
-      { id }: { id: string },
-      context: GraphQLContext
-    ) => {
+    book: async (_parent: unknown, { id }: { id: string }, context: GraphQLContext) => {
       return context.services.book.findOne(id);
     },
 
-    /**
-     * Resolves all structural inventory categories.
-     */
     categories: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
-      // Cast cleanly to the concrete BookService class instead of using 'any'
       return (context.services.book as BookService).categories();
+    },
+
+    /**
+     * Resolves the authenticated user's current shopping cart state.
+     */
+    getCart: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication is required to view your cart.');
+      return context.services.cart.getCart(context.userId);
     },
   },
 
@@ -126,6 +135,50 @@ export const resolvers = {
 
     login: async (_parent: unknown, { input }: { input: LoginInput }, context: GraphQLContext) => {
       return context.services.auth.login(input);
+    },
+
+    /**
+     * Adds a specific book product to the active user's cart session.
+     */
+    addItemToCart: async (
+      _parent: unknown,
+      { bookId, quantity }: { bookId: string; quantity: number },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication is required to modify your cart.');
+      return context.services.cart.addItem(context.userId, bookId, quantity);
+    },
+
+    /**
+     * Changes row count quantity of an existing line item sitting in the cart.
+     */
+    updateCartItemQuantity: async (
+      _parent: unknown,
+      { itemId, quantity }: { itemId: string; quantity: number },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication is required to modify item quantities.');
+      return context.services.cart.updateQuantity(context.userId, itemId, quantity);
+    },
+
+    /**
+     * Drops a full line item straight out of the session cart.
+     */
+    removeItemFromCart: async (
+      _parent: unknown,
+      { itemId }: { itemId: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication is required to drop items.');
+      return context.services.cart.removeItem(context.userId, itemId);
+    },
+
+    /**
+     * Resets the entire shopping cart session back to zero entries.
+     */
+    clearCart: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication is required to clear your cart.');
+      return context.services.cart.clearCart(context.userId);
     },
   },
 };
