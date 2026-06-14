@@ -1,0 +1,209 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useApp } from '../lib/AppContext';
+import { fetchGraphQL } from '../lib/graphqlClient';
+
+interface CartItem {
+  id: string;
+  quantity: number;
+  book: {
+    id: string;
+    title: string;
+    author: string;
+    price: number;
+  };
+}
+
+interface GetCartResponse {
+  getCart: {
+    id: string;
+    items: CartItem[];
+  };
+}
+
+export default function CartDrawer() {
+  const { isCartOpen, setCartOpen, refreshSession } = useApp();
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+
+  const fetchCartItems = async () => {
+    setLoading(true);
+    const query = `#graphql
+      query GetCartDrawerDetails {
+        getCart {
+          id
+          items {
+            id
+            quantity
+            book {
+              id
+              title
+              author
+              price
+            }
+          }
+        }
+      }
+    `;
+    const { data } = await fetchGraphQL<GetCartResponse>(query);
+    if (data?.getCart) {
+      setItems(data.getCart.items);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const syncDrawerState = async () => {
+      // Yield to break synchronous render pass loops inside the effect handler
+      await Promise.resolve();
+      
+      if (!isMounted) return;
+      if (isCartOpen) {
+        await fetchCartItems();
+      }
+    };
+
+    syncDrawerState();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isCartOpen]);
+
+  const updateQuantity = async (itemId: string, newQty: number) => {
+    if (newQty < 1) return;
+    const mutation = `#graphql
+      mutation ChangeCartQuantity($itemId: ID!, $quantity: Int!) {
+        updateCartItemQuantity(itemId: $itemId, quantity: $quantity) {
+          id
+        }
+      }
+    `;
+    await fetchGraphQL(mutation, { itemId, quantity: newQty });
+    await fetchCartItems();
+    await refreshSession();
+  };
+
+  const removeItem = async (itemId: string) => {
+    const mutation = `#graphql
+      mutation DropCartLineItem($itemId: ID!) {
+        removeItemFromCart(itemId: $itemId) {
+          id
+        }
+      }
+    `;
+    await fetchGraphQL(mutation, { itemId });
+    await fetchCartItems();
+    await refreshSession();
+  };
+
+  const totalCost = items.reduce((sum, item) => sum + item.book.price * item.quantity, 0);
+
+  return (
+    <>
+      {/* Dim Overlay sheet */}
+      <div
+        onClick={() => setCartOpen(false)}
+        className={`fixed inset-0 bg-text-primary/10 backdrop-blur-[1px] z-40 transition-opacity duration-300 ${
+          isCartOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      />
+
+      {/* Structural Right Drawer Panel */}
+      <div
+        className="fixed top-0 right-0 h-full w-full sm:w-[450px] bg-bg-main border-l border-border-subtle z-50 transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] p-8 flex flex-col justify-between"
+        style={{ transform: isCartOpen ? 'translateX(0)' : 'translateX(100%)' }}
+      >
+        <div>
+          {/* Drawer Top Meta Bar */}
+          <div className="flex items-center justify-between border-b border-border-subtle pb-4 mb-6">
+            <h3 className="font-mono text-[0.85rem] font-medium uppercase tracking-wider text-text-primary">
+              your basket //
+            </h3>
+            <button
+              onClick={() => setCartOpen(false)}
+              className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial flex items-center space-x-1 cursor-pointer"
+            >
+              <span>close</span>
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="square" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Core Basket Listing Lines */}
+          {loading ? (
+            <p className="font-mono text-[0.85rem] text-text-muted py-8">retrieving structural data state...</p>
+          ) : items.length === 0 ? (
+            <p className="font-serif text-[0.95rem] text-text-muted italic py-12">the basket is empty.</p>
+          ) : (
+            <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2">
+              {items.map((item) => (
+                <div key={item.id} className="border-b border-border-subtle pb-4 flex items-start justify-between">
+                  <div className="space-y-1">
+                    <h4 className="font-serif text-[1rem] font-normal leading-tight text-text-primary">
+                      {item.book.title}
+                    </h4>
+                    <p className="font-mono text-[0.75rem] text-text-muted">
+                      by {item.book.author}
+                    </p>
+                    {/* Stepper Counters with Sharp Layout Borders */}
+                    <div className="flex items-center space-x-2 mt-3">
+                      <button
+                        onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                        className="w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] hover:border-text-primary text-text-muted hover:text-text-primary transition-editorial cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="font-mono text-[0.8rem] px-2">{item.quantity}</span>
+                      <button
+                        onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                        className="w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] hover:border-text-primary text-text-muted hover:text-text-primary transition-editorial cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="text-right space-y-2">
+                    <span className="font-mono text-[0.85rem] text-text-primary block">
+                      ${(item.book.price * item.quantity).toFixed(2)}
+                    </span>
+                    <button
+                      onClick={() => removeItem(item.id)}
+                      className="font-mono text-[0.7rem] text-accent-cta hover:underline block ml-auto cursor-pointer"
+                    >
+                      remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Minimal Bottom Summary Panel */}
+        {items.length > 0 && (
+          <div className="border-t border-text-primary pt-6 mt-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[0.85rem] text-text-muted">subtotal row ledger:</span>
+              <span className="font-mono text-[1rem] font-medium text-text-primary">${totalCost.toFixed(2)}</span>
+            </div>
+            <Link
+              href="/checkout"
+              onClick={() => setCartOpen(false)}
+              className="w-full bg-accent-cta text-bg-main font-mono text-[0.85rem] text-center block py-3 tracking-wide transition-editorial hover:bg-text-primary uppercase select-none"
+              style={{ borderRadius: '0px' }}
+            >
+              proceed to checkout ledger
+            </Link>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

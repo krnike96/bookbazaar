@@ -1,0 +1,264 @@
+'use client';
+
+import React, { useEffect, useState, useCallback } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useApp } from '../lib/AppContext';
+import { fetchGraphQL } from '../lib/graphqlClient';
+
+interface Category {
+  id: string;
+  name: string;
+}
+
+interface Book {
+  id: string;
+  title: string;
+  author: string;
+  price: number;
+  stock: number;
+  coverImage: string | null;
+  category: Category;
+}
+
+interface CategoriesQueryResponse {
+  categories: Category[];
+}
+
+interface BooksQueryResponse {
+  books: Book[];
+}
+
+export default function BookGrid() {
+  const { searchFilter, activeCategoryId, setActiveCategoryId, refreshSession } = useApp();
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [addingBookId, setAddingBookId] = useState<string | null>(null);
+
+  // Memoized Catalog Book Fetching Logic
+  const fetchCatalogBooks = useCallback(async () => {
+    setLoading(true);
+    const query = `#graphql
+      query GetFilteredCatalog($filters: BookFiltersInput) {
+        books(filters: $filters) {
+          id
+          title
+          author
+          price
+          stock
+          coverImage
+          category {
+            id
+            name
+          }
+        }
+      }
+    `;
+    
+    const variables = {
+      filters: {
+        ...(activeCategoryId ? { categoryId: activeCategoryId } : {}),
+        ...(searchFilter ? { search: searchFilter } : {}),
+      },
+    };
+
+    const { data } = await fetchGraphQL<BooksQueryResponse>(query, variables);
+    if (data?.books) {
+      setBooks(data.books);
+    }
+    setLoading(false);
+  }, [activeCategoryId, searchFilter]);
+
+  // Synchronize Categories Metadata Hook Lifecycle
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchFilterCriteria = async () => {
+      await Promise.resolve(); // Break synchronous render pass execution flow
+      
+      const query = `#graphql
+        query GetFilterCriteria {
+          categories {
+            id
+            name
+          }
+        }
+      `;
+      const { data } = await fetchGraphQL<CategoriesQueryResponse>(query);
+      if (isMounted && data?.categories) {
+        setCategories(data.categories);
+      }
+    };
+
+    fetchFilterCriteria();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Synchronize Book Catalog Rows on Filter Changes
+  useEffect(() => {
+    let isMounted = true;
+
+    const triggerFetch = async () => {
+      await Promise.resolve();
+      if (isMounted) {
+        await fetchCatalogBooks();
+      }
+    };
+
+    triggerFetch();
+    return () => {
+      isMounted = false;
+    };
+  }, [fetchCatalogBooks]);
+
+  // Execute Add to Cart Session Ledger Mutation
+  const handleAddToCart = async (bookId: string) => {
+    setAddingBookId(bookId);
+
+    const mutation = `#graphql
+      mutation AppendBookToSessionBasket($bookId: ID!, $quantity: Int!) {
+        addItemToCart(bookId: $bookId, quantity: $quantity) {
+          id
+        }
+      }
+    `;
+
+    await fetchGraphQL(mutation, { bookId, quantity: 1 });
+    await refreshSession();
+
+    setTimeout(() => {
+      setAddingBookId(null);
+    }, 400);
+  };
+
+  return (
+    <section className="w-full space-y-12">
+      {/* Category Tab Bar Row Selector */}
+      <div className="w-full border-b border-border-subtle pb-3 flex items-center space-x-4 overflow-x-auto select-none no-scrollbar">
+        <button
+          onClick={() => setActiveCategoryId('')}
+          className={`font-mono text-[0.8rem] px-3 py-1 border transition-editorial cursor-pointer ${
+            activeCategoryId === ''
+              ? 'bg-text-primary text-bg-main border-text-primary'
+              : 'border-transparent text-text-muted hover:text-text-primary'
+          }`}
+          style={{ borderRadius: '0px' }}
+        >
+          all literature //
+        </button>
+
+        {categories.map((category) => (
+          <button
+            key={category.id}
+            onClick={() => setActiveCategoryId(category.id)}
+            className={`font-mono text-[0.8rem] px-3 py-1 border transition-editorial cursor-pointer whitespace-nowrap ${
+              activeCategoryId === category.id
+                ? 'bg-text-primary text-bg-main border-text-primary'
+                : 'border-transparent text-text-muted hover:text-text-primary'
+            }`}
+            style={{ borderRadius: '0px' }}
+          >
+            {category.name.toLowerCase()}
+          </button>
+        ))}
+      </div>
+
+      {/* Main Catalog Print Grid */}
+      {loading ? (
+        <div className="w-full py-24 text-center">
+          <p className="font-mono text-[0.85rem] text-text-muted animate-pulse">
+            streaming inventory ledgers from database warehouse...
+          </p>
+        </div>
+      ) : books.length === 0 ? (
+        <div className="w-full py-24 text-center border border-dashed border-border-subtle">
+          <p className="font-serif text-[1rem] text-text-muted italic">
+            no books match your structural filter query parameters.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-16">
+          {books.map((book) => (
+            <div
+              key={book.id}
+              className="flex flex-col justify-between space-y-4 border border-transparent"
+            >
+              {/* Wrapped Upper Portion inside an Optimized Client Routing Link */}
+              <Link href={`/book/${book.id}`} className="group flex flex-col space-y-4 block cursor-pointer">
+                
+                {/* Image Card Window (Zero Shadows, Hairline Border Box) */}
+                <div className="w-full aspect-[3/4] bg-[#eae6dc] border border-border-subtle flex items-center justify-center p-6 transition-editorial group-hover:border-text-muted relative">
+                  {book.coverImage ? (
+                    <div className="relative w-full h-full">
+                      <Image
+                        src={book.coverImage}
+                        alt={book.title}
+                        fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                        className="object-contain filter grayscale-[20%] mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.02]"
+                        priority={false}
+                      />
+                    </div>
+                  ) : (
+                    <div className="text-center p-4">
+                      <span className="font-serif italic text-[0.85rem] text-text-muted block">print volume</span>
+                      <span className="font-mono text-[0.7rem] text-text-muted uppercase block mt-1">N° {book.id.slice(0, 4)}</span>
+                    </div>
+                  )}
+                  
+                  {/* Out of stock marker */}
+                  {book.stock <= 0 && (
+                    <div className="absolute inset-0 bg-bg-main/80 flex items-center justify-center p-4 z-10">
+                      <span className="font-mono text-[0.75rem] text-accent-cta uppercase tracking-wider border border-accent-cta px-2 py-1">
+                        out of print
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Book Metadata Block */}
+                <div className="space-y-1">
+                  <h3 className="font-serif text-[1.1rem] font-medium leading-tight text-text-primary group-hover:text-accent-cta transition-editorial line-clamp-2">
+                    {book.title}
+                  </h3>
+                  <p className="font-mono text-[0.75rem] text-text-muted">
+                    by {book.author.toLowerCase()}
+                  </p>
+                  <p className="font-mono text-[0.7rem] text-text-muted tracking-tight uppercase pt-0.5">
+                    [{book.category.name.toLowerCase()}]
+                  </p>
+                </div>
+
+              </Link>
+
+              {/* Purchase Trigger Row (Kept isolated from the navigation Link block) */}
+              <div className="pt-2 flex items-center justify-between border-t border-border-subtle mt-auto">
+                <span className="font-mono text-[0.95rem] font-medium text-text-primary price">
+                  ${book.price.toFixed(2)}
+                </span>
+
+                <button
+                  onClick={() => handleAddToCart(book.id)}
+                  disabled={book.stock <= 0}
+                  className={`font-mono text-[0.75rem] uppercase tracking-wider py-1.5 px-3 transition-editorial cursor-pointer select-none border z-20 ${
+                    book.stock <= 0
+                      ? 'border-border-subtle text-text-muted cursor-not-allowed'
+                      : addingBookId === book.id
+                      ? 'bg-text-primary text-bg-main border-text-primary'
+                      : 'border-text-primary text-text-primary hover:bg-accent-cta hover:text-white hover:border-accent-cta'
+                  }`}
+                  style={{ borderRadius: '0px' }}
+                >
+                  {addingBookId === book.id ? 'adding...' : 'add to cart'}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
