@@ -4,12 +4,14 @@ import { GraphQLContext } from './types';
 import { AuthService } from '../sevices/AuthService';
 import { BookService } from '../sevices/BookService';
 import { CartService } from '../sevices/CartService'; 
+import { OrderPaymentService } from '../sevices/OrderPaymentService';
 import { Role } from '../../generated/prisma/enums';
 
 // Instantiate our core services as singletons
 const authService = new AuthService();
 const bookService = new BookService();
 const cartService = new CartService();
+const orderPaymentService = new OrderPaymentService();
 
 /**
  * Context Factory
@@ -38,11 +40,7 @@ export async function createContext(req: NextRequest): Promise<GraphQLContext> {
       auth: authService,
       book: bookService,
       cart: cartService,
-      orderPayment: {
-        createOrder: async () => { throw new Error('OrderPaymentService.createOrder not implemented'); },
-        verifyPayment: async () => { throw new Error('OrderPaymentService.verifyPayment not implemented'); },
-        getUserOrders: async () => { throw new Error('OrderPaymentService.getUserOrders not implemented'); },
-      },
+      orderPayment: orderPaymentService, // Wired up live order service engine
     },
   };
 }

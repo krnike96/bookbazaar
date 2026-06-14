@@ -13,6 +13,20 @@ export const typeDefs = `#graphql
     ADMIN
   }
 
+  enum OrderStatus {
+    PENDING
+    PROCESSING
+    SHIPPED
+    DELIVERED
+    CANCELLED
+  }
+
+  enum PaymentStatus {
+    PENDING
+    SUCCESS
+    FAILED
+  }
+
   type User {
     id: ID!
     name: String!
@@ -49,6 +63,31 @@ export const typeDefs = `#graphql
     items: [CartItem!]!
   }
 
+  type OrderItem {
+    id: ID!
+    quantity: Int!
+    price: Float!
+    book: Book!
+  }
+
+  type Payment {
+    id: ID!
+    orderId: ID!
+    status: PaymentStatus!
+    amount: Float!
+    razorpayOrderId: String
+    razorpayPaymentId: String
+  }
+
+  type Order {
+    id: ID!
+    userId: ID!
+    totalAmount: Float!
+    status: OrderStatus!
+    items: [OrderItem!]!
+    payment: Payment
+  }
+
   type AuthResponse {
     token: String!
     user: User!
@@ -81,6 +120,9 @@ export const typeDefs = `#graphql
 
     # Cart Queries
     getCart: Cart!
+
+    # Order Queries
+    getUserOrders: [Order!]!
   }
 
   type Mutation {
@@ -92,6 +134,10 @@ export const typeDefs = `#graphql
     updateCartItemQuantity(itemId: ID!, quantity: Int!): Cart!
     removeItemFromCart(itemId: ID!): Cart!
     clearCart: Cart!
+
+    # Order Mutations
+    createOrder: Order!
+    verifyPayment(orderId: ID!, razorpayPaymentId: String!, razorpayOrderId: String): Order!
   }
 `;
 
@@ -119,12 +165,17 @@ export const resolvers = {
       return (context.services.book as BookService).categories();
     },
 
-    /**
-     * Resolves the authenticated user's current shopping cart state.
-     */
     getCart: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication is required to view your cart.');
       return context.services.cart.getCart(context.userId);
+    },
+
+    /**
+     * Resolves history of orders placed by the current user session
+     */
+    getUserOrders: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication required to view order history.');
+      return context.services.orderPayment.getUserOrders(context.userId);
     },
   },
 
@@ -137,9 +188,6 @@ export const resolvers = {
       return context.services.auth.login(input);
     },
 
-    /**
-     * Adds a specific book product to the active user's cart session.
-     */
     addItemToCart: async (
       _parent: unknown,
       { bookId, quantity }: { bookId: string; quantity: number },
@@ -149,9 +197,6 @@ export const resolvers = {
       return context.services.cart.addItem(context.userId, bookId, quantity);
     },
 
-    /**
-     * Changes row count quantity of an existing line item sitting in the cart.
-     */
     updateCartItemQuantity: async (
       _parent: unknown,
       { itemId, quantity }: { itemId: string; quantity: number },
@@ -161,9 +206,6 @@ export const resolvers = {
       return context.services.cart.updateQuantity(context.userId, itemId, quantity);
     },
 
-    /**
-     * Drops a full line item straight out of the session cart.
-     */
     removeItemFromCart: async (
       _parent: unknown,
       { itemId }: { itemId: string },
@@ -173,12 +215,33 @@ export const resolvers = {
       return context.services.cart.removeItem(context.userId, itemId);
     },
 
-    /**
-     * Resets the entire shopping cart session back to zero entries.
-     */
     clearCart: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication is required to clear your cart.');
       return context.services.cart.clearCart(context.userId);
+    },
+
+    /**
+     * Converts items inside cart into a PENDING checkout order snapshot
+     */
+    createOrder: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication is required to execute checkout.');
+      return context.services.orderPayment.createOrder(context.userId);
+    },
+
+    /**
+     * Validates and processes a successful Razorpay gateway settlement callback
+     */
+    verifyPayment: async (
+      _parent: unknown,
+      { orderId, razorpayPaymentId, razorpayOrderId }: { orderId: string; razorpayPaymentId: string; razorpayOrderId?: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication is required to verify payments.');
+      return context.services.orderPayment.verifyPayment(context.userId, {
+        orderId,
+        razorpayPaymentId,
+        razorpayOrderId,
+      });
     },
   },
 };
