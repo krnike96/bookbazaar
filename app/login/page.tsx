@@ -48,8 +48,8 @@ export default function LoginPage() {
     setSubmitting(true);
 
     const mutation = `#graphql
-      mutation ExecuteUserLogin($email: String!, $password: String!) {
-        login(email: $email, password: $password) {
+      mutation ExecuteUserLogin($input: LoginInput!) {
+        login(input: $input) {
           token
           user {
             id
@@ -62,8 +62,10 @@ export default function LoginPage() {
     `;
 
     const { data, errors } = await fetchGraphQL<LoginMutationResponse>(mutation, {
-      email,
-      password,
+      input: {
+        email,
+        password,
+      }
     });
 
     if (errors && errors.length > 0) {

@@ -58,9 +58,7 @@ export default function CartDrawer() {
     let isMounted = true;
 
     const syncDrawerState = async () => {
-      // Yield to break synchronous render pass loops inside the effect handler
       await Promise.resolve();
-      
       if (!isMounted) return;
       if (isCartOpen) {
         await fetchCartItems();
@@ -68,35 +66,54 @@ export default function CartDrawer() {
     };
 
     syncDrawerState();
-
     return () => {
       isMounted = false;
     };
   }, [isCartOpen]);
 
-  const updateQuantity = async (itemId: string, newQty: number) => {
+  const updateQuantity = async (cartItemId: string, newQty: number) => {
     if (newQty < 1) return;
-    const mutation = `#graphql
+    
+    // Updated parameter from id to itemId to match schema validation rules
+    const query = `#graphql
       mutation ChangeCartQuantity($itemId: ID!, $quantity: Int!) {
         updateCartItemQuantity(itemId: $itemId, quantity: $quantity) {
           id
         }
       }
     `;
-    await fetchGraphQL(mutation, { itemId, quantity: newQty });
+    
+    const { errors } = await fetchGraphQL(query, { 
+      itemId: cartItemId, 
+      quantity: newQty 
+    });
+    
+    if (errors && errors.length > 0) {
+      console.error("GraphQL Cart Update Exception Logged:", JSON.stringify(errors, null, 2));
+    }
+
     await fetchCartItems();
     await refreshSession();
   };
 
-  const removeItem = async (itemId: string) => {
-    const mutation = `#graphql
+  const removeItem = async (cartItemId: string) => {
+    // Updated parameter from id to itemId to match schema validation rules
+    const query = `#graphql
       mutation DropCartLineItem($itemId: ID!) {
         removeItemFromCart(itemId: $itemId) {
           id
         }
       }
     `;
-    await fetchGraphQL(mutation, { itemId });
+    
+    const { errors } = await fetchGraphQL(query, { 
+      itemId: cartItemId 
+    });
+
+    if (errors && errors.length > 0) {
+      console.error("GraphQL Cart Line Removal Exception Logged:", JSON.stringify(errors, null, 2));
+    }
+    
     await fetchCartItems();
     await refreshSession();
   };
@@ -115,7 +132,7 @@ export default function CartDrawer() {
 
       {/* Structural Right Drawer Panel */}
       <div
-        className="fixed top-0 right-0 h-full w-full sm:w-[450px] bg-bg-main border-l border-border-subtle z-50 transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] p-8 flex flex-col justify-between"
+        className="fixed top-0 right-0 h-full w-full sm:w-[450px] bg-bg-main border-l border-l-border-subtle z-50 transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] p-8 flex flex-col justify-between"
         style={{ transform: isCartOpen ? 'translateX(0)' : 'translateX(100%)' }}
       >
         <div>
@@ -126,7 +143,7 @@ export default function CartDrawer() {
             </h3>
             <button
               onClick={() => setCartOpen(false)}
-              className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial flex items-center space-x-1 cursor-pointer"
+              className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial flex items-center space-x-1 cursor-pointer bg-transparent border-none outline-none p-0"
             >
               <span>close</span>
               <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -137,11 +154,11 @@ export default function CartDrawer() {
 
           {/* Core Basket Listing Lines */}
           {loading ? (
-            <p className="font-mono text-[0.85rem] text-text-muted py-8">retrieving structural data state...</p>
+            <p className="font-mono text-[0.85rem] text-text-muted py-8 animate-pulse">retrieving structural data state...</p>
           ) : items.length === 0 ? (
             <p className="font-serif text-[0.95rem] text-text-muted italic py-12">the basket is empty.</p>
           ) : (
-            <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2">
+            <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2 no-scrollbar">
               {items.map((item) => (
                 <div key={item.id} className="border-b border-border-subtle pb-4 flex items-start justify-between">
                   <div className="space-y-1">
@@ -149,20 +166,22 @@ export default function CartDrawer() {
                       {item.book.title}
                     </h4>
                     <p className="font-mono text-[0.75rem] text-text-muted">
-                      by {item.book.author}
+                      by {item.book.author.toLowerCase()}
                     </p>
-                    {/* Stepper Counters with Sharp Layout Borders */}
+                    {/* Stepper Counters */}
                     <div className="flex items-center space-x-2 mt-3">
                       <button
                         onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                        className="w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] hover:border-text-primary text-text-muted hover:text-text-primary transition-editorial cursor-pointer"
+                        className="w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] hover:border-text-primary text-text-muted hover:text-text-primary transition-editorial cursor-pointer bg-transparent outline-none"
+                        style={{ borderRadius: '0px' }}
                       >
                         -
                       </button>
                       <span className="font-mono text-[0.8rem] px-2">{item.quantity}</span>
                       <button
                         onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                        className="w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] hover:border-text-primary text-text-muted hover:text-text-primary transition-editorial cursor-pointer"
+                        className="w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] hover:border-text-primary text-text-muted hover:text-text-primary transition-editorial cursor-pointer bg-transparent outline-none"
+                        style={{ borderRadius: '0px' }}
                       >
                         +
                       </button>
@@ -175,7 +194,7 @@ export default function CartDrawer() {
                     </span>
                     <button
                       onClick={() => removeItem(item.id)}
-                      className="font-mono text-[0.7rem] text-accent-cta hover:underline block ml-auto cursor-pointer"
+                      className="font-mono text-[0.7rem] text-accent-cta hover:underline block ml-auto cursor-pointer bg-transparent border-none outline-none p-0"
                     >
                       remove
                     </button>
@@ -186,7 +205,7 @@ export default function CartDrawer() {
           )}
         </div>
 
-        {/* Minimal Bottom Summary Panel */}
+        {/* Bottom Summary Panel */}
         {items.length > 0 && (
           <div className="border-t border-text-primary pt-6 mt-4 space-y-4">
             <div className="flex items-center justify-between">

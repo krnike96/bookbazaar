@@ -32,7 +32,7 @@ export default function SignupPage() {
   useEffect(() => {
     let isMounted = true;
     const checkUserStatus = async () => {
-      await Promise.resolve(); // Yield to clear synchronous rendering timeline
+      await Promise.resolve(); // Yield execution context to clear the synchronous rendering timeline
       if (isMounted && user) {
         router.push('/');
       }
@@ -49,8 +49,8 @@ export default function SignupPage() {
     setSubmitting(true);
 
     const mutation = `#graphql
-      mutation ExecuteUserSignup($name: String!, $email: String!, $password: String!) {
-        register(name: $name, email: $email, password: $password) {
+      mutation ExecuteUserSignup($input: SignupInput!) {
+        signup(input: $input) {
           token
           user {
             id
@@ -63,9 +63,11 @@ export default function SignupPage() {
     `;
 
     const { data, errors } = await fetchGraphQL<SignupMutationResponse>(mutation, {
-      name,
-      email,
-      password,
+      input: {
+        name,
+        email,
+        password,
+      }
     });
 
     if (errors && errors.length > 0) {

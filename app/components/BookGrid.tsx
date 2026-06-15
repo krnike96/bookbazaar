@@ -30,13 +30,13 @@ interface BooksQueryResponse {
 }
 
 export default function BookGrid() {
-  const { searchFilter, activeCategoryId, setActiveCategoryId, refreshSession } = useApp();
+  const { user, searchFilter, activeCategoryId, setActiveCategoryId, refreshSession } = useApp();
   const [categories, setCategories] = useState<Category[]>([]);
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [addingBookId, setAddingBookId] = useState<string | null>(null);
+  const [authErrorBookId, setAuthErrorBookId] = useState<string | null>(null);
 
-  // Memoized Catalog Book Fetching Logic
   const fetchCatalogBooks = useCallback(async () => {
     setLoading(true);
     const query = `#graphql
@@ -70,13 +70,10 @@ export default function BookGrid() {
     setLoading(false);
   }, [activeCategoryId, searchFilter]);
 
-  // Synchronize Categories Metadata Hook Lifecycle
   useEffect(() => {
     let isMounted = true;
-
     const fetchFilterCriteria = async () => {
-      await Promise.resolve(); // Break synchronous render pass execution flow
-      
+      await Promise.resolve();
       const query = `#graphql
         query GetFilterCriteria {
           categories {
@@ -97,10 +94,8 @@ export default function BookGrid() {
     };
   }, []);
 
-  // Synchronize Book Catalog Rows on Filter Changes
   useEffect(() => {
     let isMounted = true;
-
     const triggerFetch = async () => {
       await Promise.resolve();
       if (isMounted) {
@@ -114,10 +109,18 @@ export default function BookGrid() {
     };
   }, [fetchCatalogBooks]);
 
-  // Execute Add to Cart Session Ledger Mutation
   const handleAddToCart = async (bookId: string) => {
+    if (!user) {
+      setAuthErrorBookId(bookId);
+      setTimeout(() => {
+        setAuthErrorBookId(null);
+      }, 1500);
+      return;
+    }
+
     setAddingBookId(bookId);
 
+    // Flat configuration parameters mapping
     const mutation = `#graphql
       mutation AppendBookToSessionBasket($bookId: ID!, $quantity: Int!) {
         addItemToCart(bookId: $bookId, quantity: $quantity) {
@@ -136,7 +139,6 @@ export default function BookGrid() {
 
   return (
     <section className="w-full space-y-12">
-      {/* Category Tab Bar Row Selector */}
       <div className="w-full border-b border-border-subtle pb-3 flex items-center space-x-4 overflow-x-auto select-none no-scrollbar">
         <button
           onClick={() => setActiveCategoryId('')}
@@ -166,7 +168,6 @@ export default function BookGrid() {
         ))}
       </div>
 
-      {/* Main Catalog Print Grid */}
       {loading ? (
         <div className="w-full py-24 text-center">
           <p className="font-mono text-[0.85rem] text-text-muted animate-pulse">
@@ -182,14 +183,8 @@ export default function BookGrid() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-16">
           {books.map((book) => (
-            <div
-              key={book.id}
-              className="flex flex-col justify-between space-y-4 border border-transparent"
-            >
-              {/* Wrapped Upper Portion inside an Optimized Client Routing Link */}
+            <div key={book.id} className="flex flex-col justify-between space-y-4 border border-transparent">
               <Link href={`/book/${book.id}`} className="group flex flex-col space-y-4 block cursor-pointer">
-                
-                {/* Image Card Window (Zero Shadows, Hairline Border Box) */}
                 <div className="w-full aspect-[3/4] bg-[#eae6dc] border border-border-subtle flex items-center justify-center p-6 transition-editorial group-hover:border-text-muted relative">
                   {book.coverImage ? (
                     <div className="relative w-full h-full">
@@ -209,7 +204,6 @@ export default function BookGrid() {
                     </div>
                   )}
                   
-                  {/* Out of stock marker */}
                   {book.stock <= 0 && (
                     <div className="absolute inset-0 bg-bg-main/80 flex items-center justify-center p-4 z-10">
                       <span className="font-mono text-[0.75rem] text-accent-cta uppercase tracking-wider border border-accent-cta px-2 py-1">
@@ -219,7 +213,6 @@ export default function BookGrid() {
                   )}
                 </div>
 
-                {/* Book Metadata Block */}
                 <div className="space-y-1">
                   <h3 className="font-serif text-[1.1rem] font-medium leading-tight text-text-primary group-hover:text-accent-cta transition-editorial line-clamp-2">
                     {book.title}
@@ -231,10 +224,8 @@ export default function BookGrid() {
                     [{book.category.name.toLowerCase()}]
                   </p>
                 </div>
-
               </Link>
 
-              {/* Purchase Trigger Row (Kept isolated from the navigation Link block) */}
               <div className="pt-2 flex items-center justify-between border-t border-border-subtle mt-auto">
                 <span className="font-mono text-[0.95rem] font-medium text-text-primary price">
                   ${book.price.toFixed(2)}
@@ -246,13 +237,15 @@ export default function BookGrid() {
                   className={`font-mono text-[0.75rem] uppercase tracking-wider py-1.5 px-3 transition-editorial cursor-pointer select-none border z-20 ${
                     book.stock <= 0
                       ? 'border-border-subtle text-text-muted cursor-not-allowed'
+                      : authErrorBookId === book.id
+                      ? 'bg-accent-cta text-white border-accent-cta text-[0.65rem]'
                       : addingBookId === book.id
                       ? 'bg-text-primary text-bg-main border-text-primary'
                       : 'border-text-primary text-text-primary hover:bg-accent-cta hover:text-white hover:border-accent-cta'
                   }`}
                   style={{ borderRadius: '0px' }}
                 >
-                  {addingBookId === book.id ? 'adding...' : 'add to cart'}
+                  {authErrorBookId === book.id ? 'login required //' : addingBookId === book.id ? 'adding...' : 'add to cart'}
                 </button>
               </div>
             </div>
