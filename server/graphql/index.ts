@@ -30,7 +30,7 @@ export const typeDefs = `#graphql
   enum BookSort {
     PRICE_ASC
     PRICE_DESC
-    CREATED_DESC   # default (newest first)
+    CREATED_DESC
   }
 
   type User {
@@ -110,13 +110,10 @@ export const typeDefs = `#graphql
     password: String!
   }
 
-  # ------------------------------------------------------------
-  # UPDATED: BookFiltersInput now includes an optional sort field
-  # ------------------------------------------------------------
   input BookFiltersInput {
     categoryId: ID
     search: String
-    sort: BookSort   # optional; defaults to CREATED_DESC
+    sort: BookSort
   }
 
   type CheckoutResponse {
@@ -125,10 +122,13 @@ export const typeDefs = `#graphql
     razorpayOrderId: String!
   }
 
+  # DateTime scalar (since GraphQL doesn't have it built-in)
+  scalar DateTime
+
   type Query {
     healthCheck: String!
     me: User
-    
+
     # Catalog Queries
     books(filters: BookFiltersInput): [Book!]!
     book(id: ID!): Book!
@@ -140,7 +140,7 @@ export const typeDefs = `#graphql
     # Order Queries
     getUserOrders: [Order!]!
   }
-
+    
   type Mutation {
     signup(input: SignupInput!): AuthResponse!
     login(input: LoginInput!): AuthResponse!
@@ -163,14 +163,13 @@ export const typeDefs = `#graphql
 export const resolvers = {
   Query: {
     healthCheck: () => 'Book Bazaar Core GraphQL Engine is fully operational.',
-    
+
     me: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) return null;
       return prisma.user.findUnique({ where: { id: context.userId } });
     },
 
     books: async (_parent: unknown, { filters }: { filters?: BookFilters }, context: GraphQLContext) => {
-      // Pass the entire filters object (including sort) to the service
       return context.services.book.findMany(filters || {});
     },
 

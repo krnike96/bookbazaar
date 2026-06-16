@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 import { GraphQLContext } from './types';
 import { AuthService } from '../sevices/AuthService';
 import { BookService } from '../sevices/BookService';
-import { CartService } from '../sevices/CartService'; 
+import { CartService } from '../sevices/CartService';
 import { OrderPaymentService } from '../sevices/OrderPaymentService';
 import { Role } from '../../generated/prisma/enums';
 
@@ -40,7 +40,7 @@ export async function createContext(req: NextRequest): Promise<GraphQLContext> {
       auth: authService,
       book: bookService,
       cart: cartService,
-      orderPayment: orderPaymentService, // Wired up live order service engine
+      orderPayment: orderPaymentService,
     },
   };
 }

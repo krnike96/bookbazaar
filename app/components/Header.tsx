@@ -21,10 +21,7 @@ export default function Header() {
         <Link href="/" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
           books
         </Link>
-        <Link href="#journals" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
-          journals
-        </Link>
-        <Link href="#about" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+        <Link href="/about" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
           about
         </Link>
       </nav>

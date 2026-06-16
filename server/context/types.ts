@@ -1,6 +1,6 @@
 // server/context/types.ts
 import { Role } from '../../generated/prisma/enums';
-import { BookFilters } from '../sevices/BookService'; // Import the extended filter type
+import { BookFilters } from '../sevices/BookService';
 
 // Forward interface contracts to satisfy Dependency Inversion (DIP)
 export interface IAuthService {
@@ -10,7 +10,6 @@ export interface IAuthService {
 }
 
 export interface IBookService {
-  // Updated to use BookFilters (which includes optional sort)
   findMany(filters?: BookFilters): Promise<unknown[]>;
   findOne(id: string): Promise<unknown>;
 }
