@@ -143,7 +143,7 @@ export const typeDefs = `#graphql
 
     # Order Mutations
     createOrder(address: String!, city: String!, postalCode: String!, phone: String!): CheckoutResponse!
-    verifyPayment(orderId: ID!, razorpayPaymentId: String!, razorpayOrderId: String): Order!
+    verifyPayment(orderId: ID!, razorpayPaymentId: String!, razorpaySignature: String!): Order!
   }
 `;
 
@@ -228,8 +228,9 @@ export const resolvers = {
 
     /**
      * Converts items inside cart into a PENDING checkout order snapshot
+     * Passes the full args (address, city, etc.) to the service (even if not used yet).
      */
-    createOrder: async (_parent: unknown, args: any, context: GraphQLContext) => {
+    createOrder: async (_parent: unknown, args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication is required to execute checkout.');
       return context.services.orderPayment.createOrder(context.userId, args);
     },
@@ -239,14 +240,14 @@ export const resolvers = {
      */
     verifyPayment: async (
       _parent: unknown,
-      { orderId, razorpayPaymentId, razorpayOrderId }: { orderId: string; razorpayPaymentId: string; razorpayOrderId?: string },
+      { orderId, razorpayPaymentId, razorpaySignature }: { orderId: string; razorpayPaymentId: string; razorpaySignature: string },
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication is required to verify payments.');
       return context.services.orderPayment.verifyPayment(context.userId, {
         orderId,
         razorpayPaymentId,
-        razorpayOrderId,
+        razorpaySignature,
       });
     },
   },

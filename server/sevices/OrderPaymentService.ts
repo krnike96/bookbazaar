@@ -1,7 +1,9 @@
+// server/services/OrderPaymentService.ts
 import { prisma } from '../../lib/prisma';
 import { IOrderPaymentService } from '../context/types';
 import { OrderStatus, PaymentStatus } from '../../generated/prisma/enums';
 import Razorpay from 'razorpay';
+import crypto from 'crypto';
 
 // Initialize Razorpay
 const razorpay = new Razorpay({
@@ -9,10 +11,29 @@ const razorpay = new Razorpay({
   key_secret: process.env.RAZORPAY_KEY_SECRET || '',
 });
 
+/**
+ * Verifies Razorpay payment signature using HMAC SHA256.
+ * Returns true if the signature matches.
+ */
+function verifyRazorpaySignature(
+  orderId: string,
+  paymentId: string,
+  signature: string,
+  secret: string
+): boolean {
+  const body = `${orderId}|${paymentId}`;
+  const expectedSignature = crypto
+    .createHmac('sha256', secret)
+    .update(body)
+    .digest('hex');
+  return expectedSignature === signature;
+}
+
 export class OrderPaymentService implements IOrderPaymentService {
   /**
-   * Processes a checkout transaction: Converts cart items into an Order record,
-   * interfaces with Razorpay to generate an Order ID, and flushes the cart.
+   * Phase 1: Initiate Checkout.
+   * Creates a pending order and payment record, but does NOT modify stock or cart.
+   * Returns the data needed for Razorpay checkout.
    */
   async createOrder(userId: string): Promise<unknown> {
     if (!userId) throw new Error('Authentication is required to execute a checkout.');
@@ -26,7 +47,7 @@ export class OrderPaymentService implements IOrderPaymentService {
       throw new Error('Your shopping cart is currently empty. Cannot place an order.');
     }
 
-    // 1. Calculate Total and Validate Stock
+    // 1. Calculate Total and Validate Stock (without decrementing)
     let totalAmount = 0;
     for (const item of cart.items) {
       if (item.book.stock < item.quantity) {
@@ -41,9 +62,8 @@ export class OrderPaymentService implements IOrderPaymentService {
       currency: 'USD',
     });
 
-    // 3. Atomic Database Transaction
-    return prisma.$transaction(async (tx) => {
-      // Create the Order
+    // 3. Create Order and Payment records (status PENDING) in a transaction
+    const order = await prisma.$transaction(async (tx) => {
       const order = await tx.order.create({
         data: {
           userId,
@@ -56,7 +76,6 @@ export class OrderPaymentService implements IOrderPaymentService {
               price: item.book.price,
             }))
           },
-          // Create linked payment record with Razorpay ID
           payment: {
             create: {
               amount: totalAmount,
@@ -66,49 +85,121 @@ export class OrderPaymentService implements IOrderPaymentService {
           }
         }
       });
+      return order;
+    });
 
-      // Update Inventory
-      for (const item of cart.items) {
+    // Return only what the frontend needs for Razorpay checkout
+    return {
+      id: order.id,
+      totalAmount: order.totalAmount,
+      razorpayOrderId: razorpayOrder.id
+    };
+  }
+
+  /**
+   * Phase 3 + 4: Verify Payment and Finalize Order.
+   * Validates Razorpay signature, then atomically:
+   * - Updates payment to SUCCESS
+   * - Updates order to PROCESSING
+   * - Decrements stock
+   * - Clears the user's cart
+   * All inside a single transaction for idempotency.
+   */
+  async verifyPayment(userId: string, input: unknown): Promise<unknown> {
+    const {
+      orderId,
+      razorpayPaymentId,
+      razorpaySignature,
+    } = input as {
+      orderId: string;
+      razorpayPaymentId: string;
+      razorpaySignature: string;
+    };
+
+    if (!orderId || !razorpayPaymentId || !razorpaySignature) {
+      throw new Error('Missing required payment verification parameters.');
+    }
+
+    // 1. Retrieve the order with its payment record and items
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        payment: true,
+        items: { include: { book: true } }
+      }
+    });
+
+    if (!order) {
+      throw new Error('Order not found.');
+    }
+
+    // 2. Ensure order is still pending (idempotency guard)
+    if (order.status !== OrderStatus.PENDING) {
+      // If already processed, return the order (or throw based on business rules)
+      // We'll return the order to indicate success without re-processing.
+      return order;
+    }
+
+    if (!order.payment || order.payment.status !== PaymentStatus.PENDING) {
+      throw new Error('Payment has already been processed or does not exist.');
+    }
+
+    // 3. Verify Razorpay signature
+    const secret = process.env.RAZORPAY_KEY_SECRET;
+    if (!secret) {
+      throw new Error('Razorpay secret key is not configured.');
+    }
+
+    // The signature is over "razorpay_order_id|razorpay_payment_id"
+    const isValid = verifyRazorpaySignature(
+      order.payment.razorpayOrderId!,
+      razorpayPaymentId,
+      razorpaySignature,
+      secret
+    );
+
+    if (!isValid) {
+      throw new Error('Invalid payment signature.');
+    }
+
+    // 4. Finalize order: update payment, decrement stock, clear cart
+    return prisma.$transaction(async (tx) => {
+      // 4a. Update payment status and store payment ID
+      await tx.payment.update({
+        where: { id: order.payment!.id },
+        data: {
+          status: PaymentStatus.SUCCESS,
+          razorpayPaymentId,
+        }
+      });
+
+      // 4b. Update order status to PROCESSING
+      const updatedOrder = await tx.order.update({
+        where: { id: orderId },
+        data: { status: OrderStatus.PROCESSING },
+        include: { items: { include: { book: true } } }
+      });
+
+      // 4c. Decrement stock for each ordered item
+      for (const item of updatedOrder.items) {
         await tx.book.update({
           where: { id: item.bookId },
           data: { stock: { decrement: item.quantity } }
         });
       }
 
-      // Flush Cart
-      await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
-
-      return {
-        id: order.id,
-        totalAmount: order.totalAmount,
-        razorpayOrderId: razorpayOrder.id
-      };
-    });
-  }
-
-  /**
-   * Settles payments by verifying Razorpay signature and updating status.
-   */
-  async verifyPayment(userId: string, input: unknown): Promise<unknown> {
-    const { orderId, razorpayPaymentId, razorpayOrderId } = input as { 
-      orderId: string; 
-      razorpayPaymentId: string; 
-      razorpayOrderId: string; 
-    };
-
-    return prisma.$transaction(async (tx) => {
-      await tx.payment.update({
-        where: { razorpayOrderId },
-        data: {
-          razorpayPaymentId,
-          status: PaymentStatus.SUCCESS
-        }
+      // 4d. Clear the user's cart (delete all cart items)
+      const cart = await tx.cart.findUnique({
+        where: { userId },
+        select: { id: true }
       });
+      if (cart) {
+        await tx.cartItem.deleteMany({
+          where: { cartId: cart.id }
+        });
+      }
 
-      return tx.order.update({
-        where: { id: orderId },
-        data: { status: OrderStatus.PROCESSING }
-      });
+      return updatedOrder;
     });
   }
 
