@@ -109,6 +109,12 @@ export const typeDefs = `#graphql
     search: String
   }
 
+  type CheckoutResponse {
+    id: ID!
+    totalAmount: Float!
+    razorpayOrderId: String!
+  }
+
   type Query {
     healthCheck: String!
     me: User
@@ -136,7 +142,7 @@ export const typeDefs = `#graphql
     clearCart: Cart!
 
     # Order Mutations
-    createOrder: Order!
+    createOrder(address: String!, city: String!, postalCode: String!, phone: String!): CheckoutResponse!
     verifyPayment(orderId: ID!, razorpayPaymentId: String!, razorpayOrderId: String): Order!
   }
 `;
@@ -223,9 +229,9 @@ export const resolvers = {
     /**
      * Converts items inside cart into a PENDING checkout order snapshot
      */
-    createOrder: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    createOrder: async (_parent: unknown, args: any, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication is required to execute checkout.');
-      return context.services.orderPayment.createOrder(context.userId);
+      return context.services.orderPayment.createOrder(context.userId, args);
     },
 
     /**

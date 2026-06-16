@@ -170,7 +170,7 @@ export default function CheckoutPage() {
     const options: RazorpayOptions = {
       key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_placeholder', 
       amount: orderMeta.totalAmount * 100, // Convert directly to paisa sub-units
-      currency: 'INR',
+      currency: 'USD',
       name: 'book bazaar //',
       description: `literature purchase ledger ref: #${orderMeta.id.slice(0, 8)}`,
       order_id: orderMeta.razorpayOrderId,

@@ -59,13 +59,13 @@ export default function Header() {
         <div className="font-mono text-[0.85rem] select-none">
           {user ? (
             <div className="flex items-center space-x-2 text-text-muted">
-              <span className="text-text-primary truncate max-w-[100px] md:max-w-none">
+              <span className="text-text-primary hover:text-accent-cta cursor-pointer truncate max-w-[100px] md:max-w-none">
                 {user.name.toLowerCase()}
               </span>
               <span>//</span>
               <button 
                 onClick={logout}
-                className="text-text-muted hover:text-accent-cta cursor-pointer bg-transparent border-none p-0 outline-none"
+                className="text-text-primary hover:text-accent-cta cursor-pointer bg-transparent border-none p-0 outline-none"
               >
                 logout
               </button>

@@ -22,7 +22,7 @@ export interface ICartService {
 }
 
 export interface IOrderPaymentService {
-  createOrder(userId: string): Promise<unknown>;
+  createOrder(userId: string, checkoutData: any): Promise<unknown>;
   verifyPayment(userId: string, input: unknown): Promise<unknown>;
   getUserOrders(userId: string): Promise<unknown[]>;
 }
