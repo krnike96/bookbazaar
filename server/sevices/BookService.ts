@@ -3,20 +3,22 @@ import { prisma } from '../../lib/prisma';
 import { IBookService } from '../context/types';
 import { Prisma } from '../../generated/prisma/client';
 
-// Strict domain type contract for incoming catalog filters
+// Extended filter type with sort option
 export interface BookFilters {
   categoryId?: string;
   search?: string;
+  sort?: 'PRICE_ASC' | 'PRICE_DESC' | 'CREATED_DESC'; // default: CREATED_DESC
 }
 
 export class BookService implements IBookService {
   /**
-   * Retrieves a filtered selection of books from the inventory.
+   * Retrieves a filtered selection of books from the inventory,
+   * with optional sorting.
    */
   async findMany(filters: BookFilters = {}): Promise<unknown[]> {
-    const { categoryId, search } = filters;
-    
-    // Construct a strongly-typed Prisma clause using the generated schema type
+    const { categoryId, search, sort } = filters;
+
+    // Construct the Prisma where clause
     const whereClause: Prisma.BookWhereInput = {};
 
     if (categoryId) {
@@ -31,14 +33,22 @@ export class BookService implements IBookService {
       ];
     }
 
+    // Build the orderBy based on the sort parameter
+    let orderBy: Prisma.BookOrderByWithRelationInput = { createdAt: 'desc' }; // default
+
+    if (sort === 'PRICE_ASC') {
+      orderBy = { price: 'asc' };
+    } else if (sort === 'PRICE_DESC') {
+      orderBy = { price: 'desc' };
+    }
+    // else: keep default (CREATED_DESC) – which is the current behaviour
+
     return prisma.book.findMany({
       where: whereClause,
       include: {
-        category: true, // Eagerly load relation data to prevent N+1 query patterns
+        category: true, // Eagerly load relation data to prevent N+1
       },
-      orderBy: {
-        createdAt: 'desc', // Return newly arrived books first
-      },
+      orderBy,
     });
   }
 
@@ -66,7 +76,6 @@ export class BookService implements IBookService {
 
   /**
    * Extra domain-specific capability to fetch all structural categories.
-   * Useful for navigation bars and filter dropdowns.
    */
   async categories(): Promise<unknown[]> {
     return prisma.category.findMany({

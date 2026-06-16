@@ -27,6 +27,12 @@ export const typeDefs = `#graphql
     FAILED
   }
 
+  enum BookSort {
+    PRICE_ASC
+    PRICE_DESC
+    CREATED_DESC   # default (newest first)
+  }
+
   type User {
     id: ID!
     name: String!
@@ -104,9 +110,13 @@ export const typeDefs = `#graphql
     password: String!
   }
 
+  # ------------------------------------------------------------
+  # UPDATED: BookFiltersInput now includes an optional sort field
+  # ------------------------------------------------------------
   input BookFiltersInput {
     categoryId: ID
     search: String
+    sort: BookSort   # optional; defaults to CREATED_DESC
   }
 
   type CheckoutResponse {
@@ -160,6 +170,7 @@ export const resolvers = {
     },
 
     books: async (_parent: unknown, { filters }: { filters?: BookFilters }, context: GraphQLContext) => {
+      // Pass the entire filters object (including sort) to the service
       return context.services.book.findMany(filters || {});
     },
 
@@ -176,9 +187,6 @@ export const resolvers = {
       return context.services.cart.getCart(context.userId);
     },
 
-    /**
-     * Resolves history of orders placed by the current user session
-     */
     getUserOrders: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication required to view order history.');
       return context.services.orderPayment.getUserOrders(context.userId);
@@ -226,18 +234,11 @@ export const resolvers = {
       return context.services.cart.clearCart(context.userId);
     },
 
-    /**
-     * Converts items inside cart into a PENDING checkout order snapshot
-     * Passes the full args (address, city, etc.) to the service (even if not used yet).
-     */
     createOrder: async (_parent: unknown, args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication is required to execute checkout.');
       return context.services.orderPayment.createOrder(context.userId, args);
     },
 
-    /**
-     * Validates and processes a successful Razorpay gateway settlement callback
-     */
     verifyPayment: async (
       _parent: unknown,
       { orderId, razorpayPaymentId, razorpaySignature }: { orderId: string; razorpayPaymentId: string; razorpaySignature: string },

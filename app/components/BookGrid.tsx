@@ -29,6 +29,9 @@ interface BooksQueryResponse {
   books: Book[];
 }
 
+// Sort options mapping
+type SortOption = 'CREATED_DESC' | 'PRICE_ASC' | 'PRICE_DESC';
+
 export default function BookGrid() {
   const { user, searchFilter, activeCategoryId, setActiveCategoryId, refreshSession } = useApp();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -36,6 +39,8 @@ export default function BookGrid() {
   const [loading, setLoading] = useState<boolean>(true);
   const [addingBookId, setAddingBookId] = useState<string | null>(null);
   const [authErrorBookId, setAuthErrorBookId] = useState<string | null>(null);
+  // NEW: sort state, default to newest first
+  const [sort, setSort] = useState<SortOption>('CREATED_DESC');
 
   const fetchCatalogBooks = useCallback(async () => {
     setLoading(true);
@@ -55,11 +60,13 @@ export default function BookGrid() {
         }
       }
     `;
-    
+
     const variables = {
       filters: {
         ...(activeCategoryId ? { categoryId: activeCategoryId } : {}),
         ...(searchFilter ? { search: searchFilter } : {}),
+        // NEW: include sort
+        sort,
       },
     };
 
@@ -68,7 +75,7 @@ export default function BookGrid() {
       setBooks(data.books);
     }
     setLoading(false);
-  }, [activeCategoryId, searchFilter]);
+  }, [activeCategoryId, searchFilter, sort]); // add sort to dependencies
 
   useEffect(() => {
     let isMounted = true;
@@ -120,7 +127,6 @@ export default function BookGrid() {
 
     setAddingBookId(bookId);
 
-    // Flat configuration parameters mapping
     const mutation = `#graphql
       mutation AppendBookToSessionBasket($bookId: ID!, $quantity: Int!) {
         addItemToCart(bookId: $bookId, quantity: $quantity) {
@@ -139,33 +145,52 @@ export default function BookGrid() {
 
   return (
     <section className="w-full space-y-12">
-      <div className="w-full border-b border-border-subtle pb-3 flex items-center space-x-4 overflow-x-auto select-none no-scrollbar">
-        <button
-          onClick={() => setActiveCategoryId('')}
-          className={`font-mono text-[0.8rem] px-3 py-1 border transition-editorial cursor-pointer ${
-            activeCategoryId === ''
-              ? 'bg-text-primary text-bg-main border-text-primary'
-              : 'border-transparent text-text-muted hover:text-text-primary'
-          }`}
-          style={{ borderRadius: '0px' }}
-        >
-          all literature //
-        </button>
-
-        {categories.map((category) => (
+      {/* Filter Bar: Categories + Sort */}
+      <div className="w-full border-b border-border-subtle pb-3 flex flex-wrap items-center gap-2 select-none no-scrollbar">
+        {/* Category filter buttons */}
+        <div className="flex items-center space-x-4 overflow-x-auto no-scrollbar">
           <button
-            key={category.id}
-            onClick={() => setActiveCategoryId(category.id)}
-            className={`font-mono text-[0.8rem] px-3 py-1 border transition-editorial cursor-pointer whitespace-nowrap ${
-              activeCategoryId === category.id
+            onClick={() => setActiveCategoryId('')}
+            className={`font-mono text-[0.8rem] px-3 py-1 border transition-editorial cursor-pointer ${
+              activeCategoryId === ''
                 ? 'bg-text-primary text-bg-main border-text-primary'
                 : 'border-transparent text-text-muted hover:text-text-primary'
             }`}
             style={{ borderRadius: '0px' }}
           >
-            {category.name.toLowerCase()}
+            all literature //
           </button>
-        ))}
+
+          {categories.map((category) => (
+            <button
+              key={category.id}
+              onClick={() => setActiveCategoryId(category.id)}
+              className={`font-mono text-[0.8rem] px-3 py-1 border transition-editorial cursor-pointer whitespace-nowrap ${
+                activeCategoryId === category.id
+                  ? 'bg-text-primary text-bg-main border-text-primary'
+                  : 'border-transparent text-text-muted hover:text-text-primary'
+              }`}
+              style={{ borderRadius: '0px' }}
+            >
+              {category.name.toLowerCase()}
+            </button>
+          ))}
+        </div>
+
+        {/* NEW: Sort dropdown */}
+        <div className="ml-auto flex items-center gap-2">
+          <label className="font-mono text-[0.75rem] text-text-muted">sort by</label>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortOption)}
+            className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.8rem] px-2 py-1 outline-none cursor-pointer"
+            style={{ borderRadius: '0px' }}
+          >
+            <option value="CREATED_DESC">newest</option>
+            <option value="PRICE_ASC">price low → high</option>
+            <option value="PRICE_DESC">price high → low</option>
+          </select>
+        </div>
       </div>
 
       {loading ? (
