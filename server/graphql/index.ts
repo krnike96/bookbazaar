@@ -92,6 +92,7 @@ export const typeDefs = `#graphql
     status: OrderStatus!
     items: [OrderItem!]!
     payment: Payment
+    createdAt: DateTime!   # <-- added
   }
 
   type AuthResponse {
@@ -140,7 +141,7 @@ export const typeDefs = `#graphql
     # Order Queries
     getUserOrders: [Order!]!
   }
-    
+
   type Mutation {
     signup(input: SignupInput!): AuthResponse!
     login(input: LoginInput!): AuthResponse!

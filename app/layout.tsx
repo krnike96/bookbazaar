@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Lora, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import { AppProvider } from "./lib/AppContext";
+import Header from "./components/Header";
+import CartDrawer from "./components/CartDrawer";
 
 const lora = Lora({
   subsets: ["latin"],
@@ -29,7 +31,10 @@ export default function RootLayout({
     <html lang="en" className={`${lora.variable} ${ibmPlexMono.variable}`}>
       <body className="antialiased bg-bg-main text-text-primary">
         <AppProvider>
+          {/* Global Header and CartDrawer */}
+          <Header />
           {children}
+          <CartDrawer />
         </AppProvider>
       </body>
     </html>
