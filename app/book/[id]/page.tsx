@@ -6,8 +6,6 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useApp } from '../../lib/AppContext';
 import { fetchGraphQL } from '../../lib/graphqlClient';
-import Header from '../../components/Header';
-import CartDrawer from '../../components/CartDrawer';
 
 interface Book {
   id: string;
@@ -17,9 +15,7 @@ interface Book {
   stock: number;
   coverImage: string | null;
   description: string;
-  category: {
-    name: string;
-  };
+  category: { name: string };
 }
 
 interface GetBookResponse {
@@ -48,9 +44,7 @@ export default function BookDetailPage() {
             stock
             coverImage
             description
-            category {
-              name
-            }
+            category { name }
           }
         }
       `;
@@ -62,46 +56,30 @@ export default function BookDetailPage() {
     };
 
     fetchProductDetails();
-    return () => {
-      isMounted = false;
-    };
+    return () => { isMounted = false; };
   }, [id]);
 
   const handleAppendToBasket = async () => {
     if (!user) {
       setAuthError(true);
-      setTimeout(() => {
-        setAuthError(false);
-      }, 1500);
+      setTimeout(() => setAuthError(false), 1500);
       return;
     }
-
     setAdding(true);
-    
-    // Adjusted syntax to match native flat mutation specifications
     const mutation = `#graphql
       mutation AppendBookFromDetailView($bookId: ID!, $quantity: Int!) {
-        addItemToCart(bookId: $bookId, quantity: $quantity) {
-          id
-        }
+        addItemToCart(bookId: $bookId, quantity: $quantity) { id }
       }
     `;
-
-    await fetchGraphQL(mutation, {
-      bookId: id,
-      quantity: 1
-    });
-
+    await fetchGraphQL(mutation, { bookId: id, quantity: 1 });
     await refreshSession();
-    setTimeout(() => {
-      setAdding(false);
-    }, 400);
+    setTimeout(() => setAdding(false), 400);
   };
 
   if (loading) {
     return (
       <div className="min-h-screen bg-bg-main flex items-center justify-center font-mono text-[0.85rem] text-text-muted animate-pulse">
-        loading library print ledger metadata...
+        loading...
       </div>
     );
   }
@@ -109,9 +87,9 @@ export default function BookDetailPage() {
   if (!book) {
     return (
       <div className="min-h-screen bg-bg-main flex flex-col items-center justify-center space-y-4 font-mono">
-        <p className="text-text-muted italic font-serif text-[1.1rem]">requested volume registry record missing.</p>
+        <p className="text-text-muted italic font-serif text-[1.1rem]">book not found.</p>
         <Link href="/" className="text-[0.85rem] text-text-primary underline hover:text-accent-cta transition-editorial">
-          return to catalog index
+          return to catalog
         </Link>
       </div>
     );
@@ -119,18 +97,15 @@ export default function BookDetailPage() {
 
   return (
     <div className="min-h-screen bg-bg-main selection:bg-accent-cta selection:text-white">
-      <Header />
-      <CartDrawer />
-
-      <main className="max-w-6xl mx-auto px-6 py-12 md:py-20">
-        <div className="mb-12 select-none">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 md:py-12 lg:py-20">
+        <div className="mb-8 md:mb-12 select-none">
           <Link href="/" className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial">
-            ← return to catalog ledger
+            ← return to catalog
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-12 lg:gap-16 items-start">
-          <div className="md:col-span-5 bg-[#eae6dc] border border-border-subtle p-8 flex items-center justify-center relative aspect-[3/4]">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 lg:gap-16 items-start">
+          <div className="md:col-span-5 aspect-[3/4] bg-[#eae6dc] border border-border-subtle p-4 md:p-8 flex items-center justify-center relative">
             {book.coverImage ? (
               <div className="relative w-full h-full">
                 <Image
@@ -143,26 +118,23 @@ export default function BookDetailPage() {
                 />
               </div>
             ) : (
-              <div className="text-center font-mono text-text-muted text-[0.8rem]">
-                no visual plates recorded
-              </div>
+              <div className="text-center font-mono text-text-muted text-[0.8rem]">no cover</div>
             )}
-
             {book.stock <= 0 && (
               <div className="absolute inset-0 bg-bg-main/80 flex items-center justify-center z-10">
                 <span className="font-mono text-[0.8rem] text-accent-cta uppercase tracking-wider border border-accent-cta px-3 py-1.5">
-                  out of print status
+                  out of print
                 </span>
               </div>
             )}
           </div>
 
-          <div className="md:col-span-7 space-y-8">
+          <div className="md:col-span-7 space-y-6 md:space-y-8">
             <div className="space-y-3">
               <span className="font-mono text-[0.7rem] uppercase tracking-wider text-text-muted block">
                 [{book.category.name.toLowerCase()}] n° {book.id.slice(0, 8)}
               </span>
-              <h1 className="font-serif text-3xl md:text-4xl font-normal tracking-tight text-text-primary leading-tight">
+              <h1 className="font-serif text-2xl sm:text-3xl md:text-4xl font-normal tracking-tight text-text-primary leading-tight">
                 {book.title}
               </h1>
               <p className="font-mono text-[0.85rem] text-text-muted">
@@ -170,12 +142,12 @@ export default function BookDetailPage() {
               </p>
             </div>
 
-            <div className="border-t border-b border-border-subtle py-4 flex items-center justify-between">
+            <div className="border-t border-b border-border-subtle py-4 flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-1.25rem font-medium text-text-primary">
                 ${book.price.toFixed(2)}
               </span>
               <span className="font-mono text-[0.75rem] text-text-muted">
-                {book.stock > 0 ? `inventory count: [${book.stock}]` : 'allocation expired'}
+                {book.stock > 0 ? `inventory count: [${book.stock}]` : 'unavailable'}
               </span>
             </div>
 
@@ -183,7 +155,7 @@ export default function BookDetailPage() {
               <h3 className="font-mono text-[0.75rem] uppercase tracking-wider text-text-muted">
                 abstract description //
               </h3>
-              <p className="font-serif text-[1.05rem] text-text-primary leading-relaxed whitespace-pre-line antialiased">
+              <p className="font-serif text-[1rem] sm:text-[1.05rem] text-text-primary leading-relaxed whitespace-pre-line antialiased">
                 {book.description}
               </p>
             </div>
@@ -192,7 +164,7 @@ export default function BookDetailPage() {
               <button
                 onClick={handleAppendToBasket}
                 disabled={book.stock <= 0}
-                className={`w-full font-mono text-[0.85rem] uppercase tracking-wider py-4 transition-editorial select-none border block cursor-pointer text-center ${
+                className={`w-full font-mono text-[0.85rem] uppercase tracking-wider py-3 sm:py-4 transition-editorial select-none border block cursor-pointer text-center ${
                   book.stock <= 0
                     ? 'border-border-subtle text-text-muted cursor-not-allowed bg-transparent'
                     : authError
@@ -203,11 +175,7 @@ export default function BookDetailPage() {
                 }`}
                 style={{ borderRadius: '0px' }}
               >
-                {authError 
-                  ? 'login required //' 
-                  : adding 
-                  ? 'allocating space...' 
-                  : 'append to collection bucket'}
+                {authError ? 'login required //' : adding ? 'adding...' : 'append to collection bucket'}
               </button>
             </div>
           </div>

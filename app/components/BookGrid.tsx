@@ -29,7 +29,6 @@ interface BooksQueryResponse {
   books: Book[];
 }
 
-// Sort options mapping
 type SortOption = 'CREATED_DESC' | 'PRICE_ASC' | 'PRICE_DESC';
 
 export default function BookGrid() {
@@ -39,7 +38,6 @@ export default function BookGrid() {
   const [loading, setLoading] = useState<boolean>(true);
   const [addingBookId, setAddingBookId] = useState<string | null>(null);
   const [authErrorBookId, setAuthErrorBookId] = useState<string | null>(null);
-  // NEW: sort state, default to newest first
   const [sort, setSort] = useState<SortOption>('CREATED_DESC');
 
   const fetchCatalogBooks = useCallback(async () => {
@@ -65,7 +63,6 @@ export default function BookGrid() {
       filters: {
         ...(activeCategoryId ? { categoryId: activeCategoryId } : {}),
         ...(searchFilter ? { search: searchFilter } : {}),
-        // NEW: include sort
         sort,
       },
     };
@@ -75,7 +72,7 @@ export default function BookGrid() {
       setBooks(data.books);
     }
     setLoading(false);
-  }, [activeCategoryId, searchFilter, sort]); // add sort to dependencies
+  }, [activeCategoryId, searchFilter, sort]);
 
   useEffect(() => {
     let isMounted = true;
@@ -144,14 +141,14 @@ export default function BookGrid() {
   };
 
   return (
-    <section className="w-full space-y-12">
-      {/* Filter Bar: Categories + Sort */}
+    <section className="w-full space-y-6 sm:space-y-8 md:space-y-12">
+      {/* Filter Bar */}
       <div className="w-full border-b border-border-subtle pb-3 flex flex-wrap items-center gap-2 select-none no-scrollbar">
-        {/* Category filter buttons */}
-        <div className="flex items-center space-x-4 overflow-x-auto no-scrollbar">
+        {/* Category buttons (hidden on small screens) */}
+        <div className="hidden sm:flex items-center space-x-2 sm:space-x-4 overflow-x-auto no-scrollbar pb-1 flex-1">
           <button
             onClick={() => setActiveCategoryId('')}
-            className={`font-mono text-[0.8rem] px-3 py-1 border transition-editorial cursor-pointer ${
+            className={`font-mono text-[0.7rem] sm:text-[0.8rem] px-2 sm:px-3 py-1 border transition-editorial cursor-pointer whitespace-nowrap ${
               activeCategoryId === ''
                 ? 'bg-text-primary text-bg-main border-text-primary'
                 : 'border-transparent text-text-muted hover:text-text-primary'
@@ -165,7 +162,7 @@ export default function BookGrid() {
             <button
               key={category.id}
               onClick={() => setActiveCategoryId(category.id)}
-              className={`font-mono text-[0.8rem] px-3 py-1 border transition-editorial cursor-pointer whitespace-nowrap ${
+              className={`font-mono text-[0.7rem] sm:text-[0.8rem] px-2 sm:px-3 py-1 border transition-editorial cursor-pointer whitespace-nowrap ${
                 activeCategoryId === category.id
                   ? 'bg-text-primary text-bg-main border-text-primary'
                   : 'border-transparent text-text-muted hover:text-text-primary'
@@ -177,13 +174,49 @@ export default function BookGrid() {
           ))}
         </div>
 
-        {/* NEW: Sort dropdown */}
-        <div className="ml-auto flex items-center gap-2">
-          <label className="font-mono text-[0.75rem] text-text-muted">sort by</label>
+        {/* Mobile filter controls (category + sort) */}
+        <div className="flex sm:hidden flex-wrap items-center gap-2 w-full">
+          {/* Category dropdown */}
+          <div className="flex items-center gap-1">
+            <label className="font-mono text-[0.6rem] text-text-muted">category</label>
+            <select
+              value={activeCategoryId}
+              onChange={(e) => setActiveCategoryId(e.target.value)}
+              className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.7rem] px-1.5 py-1 outline-none cursor-pointer max-w-[120px]"
+              style={{ borderRadius: '0px' }}
+            >
+              <option value="">all</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name.toLowerCase()}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Sort dropdown */}
+          <div className="flex items-center gap-1 ml-auto">
+            <label className="font-mono text-[0.6rem] text-text-muted">sort</label>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as SortOption)}
+              className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.7rem] px-1.5 py-1 outline-none cursor-pointer max-w-[120px]"
+              style={{ borderRadius: '0px' }}
+            >
+              <option value="CREATED_DESC">newest</option>
+              <option value="PRICE_ASC">price ↑</option>
+              <option value="PRICE_DESC">price ↓</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Sort dropdown for larger screens */}
+        <div className="hidden sm:flex items-center gap-2 ml-auto">
+          <label className="font-mono text-[0.65rem] sm:text-[0.75rem] text-text-muted">sort by</label>
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as SortOption)}
-            className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.8rem] px-2 py-1 outline-none cursor-pointer"
+            className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.7rem] sm:text-[0.8rem] px-1.5 sm:px-2 py-1 outline-none cursor-pointer"
             style={{ borderRadius: '0px' }}
           >
             <option value="CREATED_DESC">newest</option>
@@ -194,83 +227,82 @@ export default function BookGrid() {
       </div>
 
       {loading ? (
-        <div className="w-full py-24 text-center">
+        <div className="w-full py-16 sm:py-24 text-center">
           <p className="font-mono text-[0.85rem] text-text-muted animate-pulse">
-            streaming inventory ledgers from database warehouse...
+            streaming inventory ledgers...
           </p>
         </div>
       ) : books.length === 0 ? (
-        <div className="w-full py-24 text-center border border-dashed border-border-subtle">
+        <div className="w-full py-16 sm:py-24 text-center border border-dashed border-border-subtle">
           <p className="font-serif text-[1rem] text-text-muted italic">
-            no books match your structural filter query parameters.
+            no books match your filter.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-8 gap-y-16">
+        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-12 lg:gap-x-8 lg:gap-y-16">
           {books.map((book) => (
-            <div key={book.id} className="flex flex-col justify-between space-y-4 border border-transparent">
-              <Link href={`/book/${book.id}`} className="group flex flex-col space-y-4 block cursor-pointer">
-                <div className="w-full aspect-[3/4] bg-[#eae6dc] border border-border-subtle flex items-center justify-center p-6 transition-editorial group-hover:border-text-muted relative">
+            <div key={book.id} className="flex flex-col justify-between space-y-3 sm:space-y-4 border border-transparent">
+              <Link href={`/book/${book.id}`} className="group flex flex-col space-y-3 sm:space-y-4 block cursor-pointer">
+                <div className="w-full aspect-[3/4] bg-[#eae6dc] border border-border-subtle flex items-center justify-center p-3 sm:p-6 transition-editorial group-hover:border-text-muted relative">
                   {book.coverImage ? (
                     <div className="relative w-full h-full">
                       <Image
                         src={book.coverImage}
                         alt={book.title}
                         fill
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                         className="object-contain filter grayscale-[20%] mix-blend-multiply transition-transform duration-300 group-hover:scale-[1.02]"
                         priority={false}
                       />
                     </div>
                   ) : (
-                    <div className="text-center p-4">
-                      <span className="font-serif italic text-[0.85rem] text-text-muted block">print volume</span>
-                      <span className="font-mono text-[0.7rem] text-text-muted uppercase block mt-1">N° {book.id.slice(0, 4)}</span>
+                    <div className="text-center p-2">
+                      <span className="font-serif italic text-[0.75rem] sm:text-[0.85rem] text-text-muted block">print volume</span>
+                      <span className="font-mono text-[0.6rem] sm:text-[0.7rem] text-text-muted uppercase block mt-1">N° {book.id.slice(0, 4)}</span>
                     </div>
                   )}
-                  
                   {book.stock <= 0 && (
-                    <div className="absolute inset-0 bg-bg-main/80 flex items-center justify-center p-4 z-10">
-                      <span className="font-mono text-[0.75rem] text-accent-cta uppercase tracking-wider border border-accent-cta px-2 py-1">
+                    <div className="absolute inset-0 bg-bg-main/80 flex items-center justify-center p-2 z-10">
+                      <span className="font-mono text-[0.65rem] sm:text-[0.75rem] text-accent-cta uppercase tracking-wider border border-accent-cta px-1.5 sm:px-2 py-0.5">
                         out of print
                       </span>
                     </div>
                   )}
                 </div>
 
-                <div className="space-y-1">
-                  <h3 className="font-serif text-[1.1rem] font-medium leading-tight text-text-primary group-hover:text-accent-cta transition-editorial line-clamp-2">
+                <div className="space-y-0.5 sm:space-y-1">
+                  <h3 className="font-serif text-[0.9rem] sm:text-[1.1rem] font-medium leading-tight text-text-primary group-hover:text-accent-cta transition-editorial line-clamp-2">
                     {book.title}
                   </h3>
-                  <p className="font-mono text-[0.75rem] text-text-muted">
+                  <p className="font-mono text-[0.65rem] sm:text-[0.75rem] text-text-muted">
                     by {book.author.toLowerCase()}
                   </p>
-                  <p className="font-mono text-[0.7rem] text-text-muted tracking-tight uppercase pt-0.5">
+                  <p className="font-mono text-[0.6rem] sm:text-[0.7rem] text-text-muted tracking-tight uppercase pt-0.5">
                     [{book.category.name.toLowerCase()}]
                   </p>
                 </div>
               </Link>
 
               <div className="pt-2 flex items-center justify-between border-t border-border-subtle mt-auto">
-                <span className="font-mono text-[0.95rem] font-medium text-text-primary price">
+                <span className="font-mono text-[0.85rem] sm:text-[0.95rem] font-medium text-text-primary price">
                   ${book.price.toFixed(2)}
                 </span>
 
                 <button
                   onClick={() => handleAddToCart(book.id)}
                   disabled={book.stock <= 0}
-                  className={`font-mono text-[0.75rem] uppercase tracking-wider py-1.5 px-3 transition-editorial cursor-pointer select-none border z-20 ${
+                  className={`font-mono text-[0.6rem] sm:text-[0.75rem] uppercase tracking-wider py-1 px-2 sm:py-1.5 sm:px-3 transition-editorial cursor-pointer select-none border z-20 ${
                     book.stock <= 0
                       ? 'border-border-subtle text-text-muted cursor-not-allowed'
                       : authErrorBookId === book.id
-                      ? 'bg-accent-cta text-white border-accent-cta text-[0.65rem]'
+                      ? 'bg-accent-cta text-white border-accent-cta text-[0.6rem] sm:text-[0.65rem]'
                       : addingBookId === book.id
                       ? 'bg-text-primary text-bg-main border-text-primary'
                       : 'border-text-primary text-text-primary hover:bg-accent-cta hover:text-white hover:border-accent-cta'
                   }`}
                   style={{ borderRadius: '0px' }}
                 >
-                  {authErrorBookId === book.id ? 'login required //' : addingBookId === book.id ? 'adding...' : 'add to cart'}
+                  {authErrorBookId === book.id ? 'login //' : addingBookId === book.id ? 'adding...' : 'add'}
                 </button>
               </div>
             </div>
