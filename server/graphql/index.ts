@@ -2,7 +2,7 @@
 import { prisma } from '../../lib/prisma';
 import { GraphQLContext } from '../context/types';
 import { SignupInput, LoginInput } from '../sevices/AuthService';
-import { BookService, BookFilters } from '../sevices/BookService';
+import { BookService, BookFilters, BookCreateInput, BookUpdateInput } from '../sevices/BookService';
 
 /**
  * Complete Book Bazaar GraphQL Schema Definitions
@@ -55,6 +55,8 @@ export const typeDefs = `#graphql
     stock: Int!
     coverImage: String
     category: Category!
+    createdAt: DateTime!   # <-- added
+    updatedAt: DateTime!   # <-- added
   }
 
   type CartItem {
@@ -92,7 +94,7 @@ export const typeDefs = `#graphql
     status: OrderStatus!
     items: [OrderItem!]!
     payment: Payment
-    createdAt: DateTime!   # <-- added
+    createdAt: DateTime!
   }
 
   type AuthResponse {
@@ -115,6 +117,26 @@ export const typeDefs = `#graphql
     categoryId: ID
     search: String
     sort: BookSort
+  }
+
+  input BookCreateInput {
+    title: String!
+    author: String!
+    description: String!
+    price: Float!
+    stock: Int!
+    coverImage: String
+    categoryId: ID!
+  }
+
+  input BookUpdateInput {
+    title: String
+    author: String
+    description: String
+    price: Float
+    stock: Int
+    coverImage: String
+    categoryId: ID
   }
 
   type CheckoutResponse {
@@ -155,6 +177,11 @@ export const typeDefs = `#graphql
     # Order Mutations
     createOrder(address: String!, city: String!, postalCode: String!, phone: String!): CheckoutResponse!
     verifyPayment(orderId: ID!, razorpayPaymentId: String!, razorpaySignature: String!): Order!
+
+    # Admin Book Mutations
+    createBook(input: BookCreateInput!): Book!
+    updateBook(id: ID!, input: BookUpdateInput!): Book!
+    deleteBook(id: ID!): Book!
   }
 `;
 
@@ -250,6 +277,37 @@ export const resolvers = {
         razorpayPaymentId,
         razorpaySignature,
       });
+    },
+
+    // --- Admin Book Mutations ---
+    createBook: async (
+      _parent: unknown,
+      { input }: { input: BookCreateInput },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return context.services.book.create(input);
+    },
+
+    updateBook: async (
+      _parent: unknown,
+      { id, input }: { id: string; input: BookUpdateInput },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return context.services.book.update(id, input);
+    },
+
+    deleteBook: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return context.services.book.delete(id);
     },
   },
 };

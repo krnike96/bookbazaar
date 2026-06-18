@@ -10,6 +10,27 @@ export interface BookFilters {
   sort?: 'PRICE_ASC' | 'PRICE_DESC' | 'CREATED_DESC'; // default: CREATED_DESC
 }
 
+// Input types for admin book mutations
+export interface BookCreateInput {
+  title: string;
+  author: string;
+  description: string;
+  price: number;
+  stock: number;
+  coverImage?: string | null;
+  categoryId: string;
+}
+
+export interface BookUpdateInput {
+  title?: string;
+  author?: string;
+  description?: string;
+  price?: number;
+  stock?: number;
+  coverImage?: string | null;
+  categoryId?: string;
+}
+
 export class BookService implements IBookService {
   /**
    * Retrieves a filtered selection of books from the inventory,
@@ -82,6 +103,121 @@ export class BookService implements IBookService {
       orderBy: {
         name: 'asc',
       },
+    });
+  }
+
+  // ---- Admin CRUD operations ----
+
+  /**
+   * Creates a new book in the inventory.
+   */
+  async create(input: BookCreateInput): Promise<unknown> {
+    const { title, author, description, price, stock, coverImage, categoryId } = input;
+
+    // Validate required fields
+    if (!title || !author || !description || price === undefined || stock === undefined || !categoryId) {
+      throw new Error('Missing required fields for book creation.');
+    }
+
+    // Check if category exists
+    const category = await prisma.category.findUnique({ where: { id: categoryId } });
+    if (!category) {
+      throw new Error(`Category with id '${categoryId}' does not exist.`);
+    }
+
+    // Ensure unique title+author combination
+    const existing = await prisma.book.findUnique({
+      where: {
+        title_author: { title, author },
+      },
+    });
+    if (existing) {
+      throw new Error(`A book with title "${title}" and author "${author}" already exists.`);
+    }
+
+    return prisma.book.create({
+      data: {
+        title,
+        author,
+        description,
+        price,
+        stock,
+        coverImage: coverImage ?? null,
+        categoryId,
+      },
+      include: { category: true },
+    });
+  }
+
+  /**
+   * Updates an existing book by ID.
+   */
+  async update(id: string, input: BookUpdateInput): Promise<unknown> {
+    if (!id) {
+      throw new Error('Book ID is required for update.');
+    }
+
+    // Verify book exists
+    const existingBook = await prisma.book.findUnique({ where: { id } });
+    if (!existingBook) {
+      throw new Error(`Book with id '${id}' not found.`);
+    }
+
+    // If categoryId is provided, validate it exists
+    if (input.categoryId) {
+      const category = await prisma.category.findUnique({ where: { id: input.categoryId } });
+      if (!category) {
+        throw new Error(`Category with id '${input.categoryId}' does not exist.`);
+      }
+    }
+
+    // If title and author are both provided, ensure uniqueness (excluding current book)
+    if (input.title && input.author) {
+      const conflict = await prisma.book.findUnique({
+        where: {
+          title_author: { title: input.title, author: input.author },
+        },
+      });
+      if (conflict && conflict.id !== id) {
+        throw new Error(`Another book with title "${input.title}" and author "${input.author}" already exists.`);
+      }
+    }
+
+    return prisma.book.update({
+      where: { id },
+      data: {
+        title: input.title,
+        author: input.author,
+        description: input.description,
+        price: input.price,
+        stock: input.stock,
+        coverImage: input.coverImage,
+        categoryId: input.categoryId,
+      },
+      include: { category: true },
+    });
+  }
+
+  /**
+   * Deletes a book by ID.
+   */
+  async delete(id: string): Promise<unknown> {
+    if (!id) {
+      throw new Error('Book ID is required for deletion.');
+    }
+
+    // Verify book exists
+    const existingBook = await prisma.book.findUnique({ where: { id } });
+    if (!existingBook) {
+      throw new Error(`Book with id '${id}' not found.`);
+    }
+
+    // Check if book is referenced in any cart or order items (optional, but we'll allow deletion with cascade)
+    // The database has ON DELETE CASCADE for CartItem and RESTRICT for OrderItem (based on schema).
+    // Prisma will throw if deletion violates foreign key constraints.
+    return prisma.book.delete({
+      where: { id },
+      include: { category: true },
     });
   }
 }

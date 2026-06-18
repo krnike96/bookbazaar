@@ -1,6 +1,6 @@
 // server/context/types.ts
 import { Role } from '../../generated/prisma/enums';
-import { BookFilters } from '../sevices/BookService';
+import { BookFilters, BookCreateInput, BookUpdateInput } from '../sevices/BookService';
 
 // Forward interface contracts to satisfy Dependency Inversion (DIP)
 export interface IAuthService {
@@ -12,6 +12,12 @@ export interface IAuthService {
 export interface IBookService {
   findMany(filters?: BookFilters): Promise<unknown[]>;
   findOne(id: string): Promise<unknown>;
+  // Admin methods
+  create(input: BookCreateInput): Promise<unknown>;
+  update(id: string, input: BookUpdateInput): Promise<unknown>;
+  delete(id: string): Promise<unknown>;
+  // Additional domain method
+  categories(): Promise<unknown[]>;
 }
 
 export interface ICartService {

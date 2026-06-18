@@ -3,6 +3,7 @@ import { PrismaClient } from '../generated/prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as dotenv from 'dotenv';
+import bcrypt from 'bcrypt';
 
 dotenv.config();
 
@@ -146,6 +147,36 @@ async function main() {
     });
   }
   console.log(`   └─ Successfully synchronized ${books.length} inventory catalog records.`);
+
+  // 3. Seed Admin User (secure method)
+  const adminEmail = process.env.ADMIN_EMAIL || 'admin@bookbazaar.local';
+  const adminPassword = process.env.ADMIN_PASSWORD || 'admin123'; // Change in production!
+  const adminName = process.env.ADMIN_NAME || 'System Administrator';
+
+  if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD) {
+    console.warn('⚠️  Admin credentials not set in .env. Using default credentials. Change immediately!');
+  }
+
+  const saltRounds = 12;
+  const hashedPassword = await bcrypt.hash(adminPassword, saltRounds);
+
+  const adminUser = await prisma.user.upsert({
+    where: { email: adminEmail },
+    update: {
+      name: adminName,
+      password: hashedPassword,
+      role: 'ADMIN',
+    },
+    create: {
+      email: adminEmail,
+      name: adminName,
+      password: hashedPassword,
+      role: 'ADMIN',
+    },
+  });
+
+  console.log(`   └─ Admin user seeded: ${adminUser.email} (role: ADMIN)`);
+
   console.log('🏁 Database seeding process finished perfectly!');
 }
 

@@ -1,3 +1,4 @@
+// app/components/Header.tsx
 'use client';
 
 import React, { useState } from 'react';
@@ -32,6 +33,11 @@ export default function Header() {
           {user && (
             <Link href="/orders" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
               orders
+            </Link>
+          )}
+          {user && user.role === 'ADMIN' && (
+            <Link href="/admin/books" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+              admin
             </Link>
           )}
           <button
@@ -129,6 +135,11 @@ export default function Header() {
             {user && (
               <Link href="/orders" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                 orders
+              </Link>
+            )}
+            {user && user.role === 'ADMIN' && (
+              <Link href="/admin/books" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                admin
               </Link>
             )}
             <button
