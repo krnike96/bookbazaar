@@ -35,6 +35,11 @@ export default function Header() {
               orders
             </Link>
           )}
+          {user && (
+            <Link href="/profile" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+              profile
+            </Link>
+          )}
           {user && user.role === 'ADMIN' && (
             <Link href="/admin/books" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
               admin
@@ -69,9 +74,12 @@ export default function Header() {
           <div className="hidden sm:block font-mono text-[0.85rem] select-none">
             {user ? (
               <div className="flex items-center space-x-2 text-text-muted">
-                <span className="text-text-primary hover:text-accent-cta cursor-pointer truncate max-w-[80px] md:max-w-none">
+                <Link
+                  href="/profile"
+                  className="text-text-primary hover:text-accent-cta transition-editorial truncate max-w-[80px] md:max-w-none"
+                >
                   {user.name.toLowerCase()}
-                </span>
+                </Link>
                 <span>//</span>
                 <button
                   onClick={logout}
@@ -135,6 +143,11 @@ export default function Header() {
             {user && (
               <Link href="/orders" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                 orders
+              </Link>
+            )}
+            {user && (
+              <Link href="/profile" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                profile
               </Link>
             )}
             {user && user.role === 'ADMIN' && (

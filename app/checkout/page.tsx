@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../lib/AppContext';
 import { fetchGraphQL } from '../lib/graphqlClient';
+import { verifyPincode } from '../lib/pincode';
 
 interface CartItem {
   id: string;
@@ -165,45 +166,14 @@ export default function CheckoutPage() {
   }, [user, loading, defaultAddress, userPhone]);
 
   // --- Pincode verification and auto‑fill ---
-  const verifyPincode = useCallback(async (pincode: string) => {
-    if (!pincode || pincode.length !== 6) {
-      setPincodeError('PIN code must be 6 digits.');
+  const verifyPincodeHandler = useCallback(async (pincode: string) => {
+    const result = await verifyPincode(pincode);
+    if (result.valid) {
+      setCity(result.city || '');
+      setPincodeError(null);
+    } else {
+      setPincodeError(result.error || 'Invalid PIN code.');
       if (!defaultAddress) setCity('');
-      return;
-    }
-
-    if (!/^\d{6}$/.test(pincode)) {
-      setPincodeError('PIN code must contain only digits.');
-      if (!defaultAddress) setCity('');
-      return;
-    }
-
-    setIsVerifyingPincode(true);
-    setPincodeError(null);
-
-    try {
-      const response = await fetch(`https://api.postalpincode.in/pincode/${pincode}`);
-      const data = await response.json();
-
-      if (data && data.length > 0 && data[0].Status === 'Success') {
-        const postOffice = data[0].PostOffice[0];
-        if (postOffice && postOffice.District) {
-          setCity(postOffice.District);
-          setPincodeError(null);
-        } else {
-          setPincodeError('Could not retrieve city information for this PIN code.');
-          if (!defaultAddress) setCity('');
-        }
-      } else {
-        setPincodeError('PIN code not found in postal directory.');
-        if (!defaultAddress) setCity('');
-      }
-    } catch (error) {
-      console.error('Pincode API Error:', error);
-      setPincodeError('Network error while verifying PIN code. Please try again.');
-      if (!defaultAddress) setCity('');
-    } finally {
-      setIsVerifyingPincode(false);
     }
   }, [defaultAddress]);
 
@@ -223,7 +193,7 @@ export default function CheckoutPage() {
     }
 
     pincodeDebounceRef.current = setTimeout(() => {
-      verifyPincode(value);
+      verifyPincodeHandler(value);
     }, 500);
   };
 
@@ -442,9 +412,8 @@ export default function CheckoutPage() {
                       value={postalCode}
                       onChange={handlePincodeChange}
                       placeholder="700001"
-                      className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${
-                        pincodeError ? 'border-accent-cta' : 'border-border-subtle'
-                      }`}
+                      className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${pincodeError ? 'border-accent-cta' : 'border-border-subtle'
+                        }`}
                       style={{ borderRadius: '0px' }}
                     />
                     {pincodeError && (
@@ -466,9 +435,8 @@ export default function CheckoutPage() {
                     value={phone}
                     onChange={handlePhoneChange}
                     placeholder="9830000000"
-                    className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${
-                      phoneError ? 'border-accent-cta' : 'border-border-subtle'
-                    }`}
+                    className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${phoneError ? 'border-accent-cta' : 'border-border-subtle'
+                      }`}
                     style={{ borderRadius: '0px' }}
                   />
                   {phoneError && (

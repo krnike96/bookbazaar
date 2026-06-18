@@ -3,7 +3,7 @@ import { prisma } from '../../lib/prisma';
 import { GraphQLContext } from '../context/types';
 import { SignupInput, LoginInput } from '../sevices/AuthService';
 import { BookService, BookFilters, BookCreateInput, BookUpdateInput } from '../sevices/BookService';
-import { AddressInput, UpdateAddressInput } from '../sevices/AddressService';
+import { AddressInput, UpdateAddressInput } from '../sevices/AddressService'; 
 /**
  * Complete Book Bazaar GraphQL Schema Definitions
  */
@@ -38,8 +38,8 @@ export const typeDefs = `#graphql
     name: String!
     email: String!
     role: Role!
-    phone: String                    
-    addresses: [Address!]!           
+    phone: String
+    addresses: [Address!]!
   }
 
   type Category {
@@ -123,7 +123,7 @@ export const typeDefs = `#graphql
     name: String!
     email: String!
     password: String!
-    phone: String   # <-- added
+    phone: String
   }
 
   input LoginInput {
@@ -203,13 +203,16 @@ export const typeDefs = `#graphql
     getUserOrders: [Order!]!
 
     # Address Queries
-    addresses: [Address!]!          # <-- added
-    address(id: ID!): Address       # <-- added
+    addresses: [Address!]!
+    address(id: ID!): Address
   }
 
   type Mutation {
     signup(input: SignupInput!): AuthResponse!
     login(input: LoginInput!): AuthResponse!
+
+    # User Mutations
+    updateUserPhone(phone: String!): User!
 
     # Cart Mutations
     addItemToCart(bookId: ID!, quantity: Int!): Cart!
@@ -226,7 +229,7 @@ export const typeDefs = `#graphql
     updateBook(id: ID!, input: BookUpdateInput!): Book!
     deleteBook(id: ID!): Book!
 
-    # Address Mutations (new)
+    # Address Mutations
     createAddress(input: AddressInput!): Address!
     updateAddress(id: ID!, input: UpdateAddressInput!): Address!
     deleteAddress(id: ID!): Address!
@@ -245,7 +248,14 @@ export const resolvers = {
       if (!context.userId) return null;
       return prisma.user.findUnique({
         where: { id: context.userId },
-        include: { addresses: true },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          phone: true,
+          addresses: true,
+        },
       });
     },
 
@@ -289,6 +299,33 @@ export const resolvers = {
 
     login: async (_parent: unknown, { input }: { input: LoginInput }, context: GraphQLContext) => {
       return context.services.auth.login(input);
+    },
+
+    // --- User Mutations ---
+    updateUserPhone: async (
+      _parent: unknown,
+      { phone }: { phone: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+
+      // Validate phone: exactly 10 digits
+      if (!/^\d{10}$/.test(phone)) {
+        throw new Error('Phone number must be exactly 10 digits.');
+      }
+
+      return prisma.user.update({
+        where: { id: context.userId },
+        data: { phone },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          phone: true,
+          addresses: true,
+        },
+      });
     },
 
     addItemToCart: async (
