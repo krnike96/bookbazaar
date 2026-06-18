@@ -1,13 +1,31 @@
+// app/lib/AppContext.tsx
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { fetchGraphQL } from './graphqlClient';
+
+// --- Types ---
+interface Address {
+  id: string;
+  label: string | null;
+  addressLine1: string;
+  addressLine2: string | null;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 
 interface User {
   id: string;
   name: string;
   email: string;
   role: string;
+  phone: string | null;        // <-- added
+  addresses: Address[];         // <-- added
 }
 
 interface CartItemSnapshot {
@@ -44,6 +62,20 @@ const ME_QUERY = `#graphql
       name
       email
       role
+      phone
+      addresses {
+        id
+        label
+        addressLine1
+        addressLine2
+        city
+        state
+        postalCode
+        country
+        isDefault
+        createdAt
+        updatedAt
+      }
     }
     getCart {
       items {
@@ -90,9 +122,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let isMounted = true;
 
     const initializeSessionLifecycle = async () => {
-      // Yield execution to the microtask queue to break synchronous execution inside the effect
       await Promise.resolve();
-      
       if (!isMounted) return;
       await refreshSession();
     };

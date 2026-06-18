@@ -1,6 +1,7 @@
 // server/context/types.ts
 import { Role } from '../../generated/prisma/enums';
 import { BookFilters, BookCreateInput, BookUpdateInput } from '../sevices/BookService';
+import { AddressInput, UpdateAddressInput } from '../sevices/AddressService';
 
 // Forward interface contracts to satisfy Dependency Inversion (DIP)
 export interface IAuthService {
@@ -34,6 +35,15 @@ export interface IOrderPaymentService {
   getUserOrders(userId: string): Promise<unknown[]>;
 }
 
+export interface IAddressService {
+  getUserAddresses(userId: string): Promise<unknown[]>;
+  getAddressById(id: string): Promise<unknown>;
+  createAddress(userId: string, input: AddressInput): Promise<unknown>;
+  updateAddress(id: string, input: UpdateAddressInput): Promise<unknown>;
+  deleteAddress(id: string): Promise<unknown>;
+  setDefaultAddress(userId: string, id: string): Promise<unknown>;
+}
+
 // Global Dependency Injection Container Contract for GraphQL
 export interface GraphQLContext {
   userId: string | null;
@@ -43,5 +53,6 @@ export interface GraphQLContext {
     book: IBookService;
     cart: ICartService;
     orderPayment: IOrderPaymentService;
+    address: IAddressService;
   };
 }

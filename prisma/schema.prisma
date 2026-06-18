@@ -1,3 +1,4 @@
+// prisma/schema.prisma
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
@@ -37,11 +38,13 @@ model User {
   email     String   @unique
   password  String
   role      Role     @default(USER)
+  phone     String?  // new: optional phone number for user
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   cart      Cart?
   orders    Order[]
+  addresses Address[] // new: user's saved addresses
 }
 
 model Category {
@@ -126,4 +129,21 @@ model Payment {
   status            PaymentStatus @default(PENDING)
   amount            Float
   createdAt         DateTime      @default(now())
+}
+
+// New Address model for user shipping addresses
+model Address {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label       String?  // optional label: "Home", "Work", etc.
+  addressLine1 String
+  addressLine2 String? // optional
+  city        String
+  state       String
+  postalCode  String
+  country     String   @default("India")
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }

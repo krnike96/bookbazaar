@@ -1,6 +1,7 @@
+// app/checkout/page.tsx
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../lib/AppContext';
@@ -32,7 +33,6 @@ interface CreateOrderResponse {
   };
 }
 
-// Extend global window interface for Razorpay script initialization
 interface RazorpayOptions {
   key: string;
   amount: number;
@@ -74,11 +74,26 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [processing, setProcessing] = useState<boolean>(false);
 
-  // Form states matching structural directory specifications
+  // Form states
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [phone, setPhone] = useState('');
+
+  // Pincode verification state
+  const [pincodeError, setPincodeError] = useState<string | null>(null);
+  const [isVerifyingPincode, setIsVerifyingPincode] = useState(false);
+  const pincodeDebounceRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Phone validation state
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+
+  // Ref to track if we already prefilled the form from user data
+  const hasPrefilledRef = useRef(false);
+
+  // Get default address from user
+  const defaultAddress = user?.addresses?.find(addr => addr.isDefault);
+  const userPhone = user?.phone;
 
   // Memoized cart items loader
   const loadInvoiceData = useCallback(async () => {
@@ -107,16 +122,14 @@ export default function CheckoutPage() {
     setLoading(false);
   }, []);
 
-  // Securely load the script frame and pull session vectors
+  // Securely load the Razorpay script
   useEffect(() => {
     let isMounted = true;
 
     const initializeCheckoutLifecycle = async () => {
-      await Promise.resolve(); // Safe execution yield to clear loop timers
-      
+      await Promise.resolve();
       if (!isMounted) return;
 
-      // Load external Razorpay script securely
       const script = document.createElement('script');
       script.src = 'https://checkout.razorpay.com/v1/checkout.js';
       script.async = true;
@@ -132,11 +145,135 @@ export default function CheckoutPage() {
     };
   }, [loadInvoiceData]);
 
+  // Prefill form with default address and phone (only once, async to avoid React warning)
+  useEffect(() => {
+    if (user && !loading && !hasPrefilledRef.current) {
+      // Schedule state updates asynchronously to avoid React's warning
+      const timer = setTimeout(() => {
+        if (defaultAddress) {
+          setAddress(defaultAddress.addressLine1);
+          setCity(defaultAddress.city);
+          setPostalCode(defaultAddress.postalCode);
+        }
+        if (userPhone) {
+          setPhone(userPhone);
+        }
+        hasPrefilledRef.current = true;
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [user, loading, defaultAddress, userPhone]);
+
+  // --- Pincode verification and auto‑fill ---
+  const verifyPincode = useCallback(async (pincode: string) => {
+    if (!pincode || pincode.length !== 6) {
+      setPincodeError('PIN code must be 6 digits.');
+      if (!defaultAddress) setCity('');
+      return;
+    }
+
+    if (!/^\d{6}$/.test(pincode)) {
+      setPincodeError('PIN code must contain only digits.');
+      if (!defaultAddress) setCity('');
+      return;
+    }
+
+    setIsVerifyingPincode(true);
+    setPincodeError(null);
+
+    try {
+      const response = await fetch(`https://api.postalpincode.in/pincode/${pincode}`);
+      const data = await response.json();
+
+      if (data && data.length > 0 && data[0].Status === 'Success') {
+        const postOffice = data[0].PostOffice[0];
+        if (postOffice && postOffice.District) {
+          setCity(postOffice.District);
+          setPincodeError(null);
+        } else {
+          setPincodeError('Could not retrieve city information for this PIN code.');
+          if (!defaultAddress) setCity('');
+        }
+      } else {
+        setPincodeError('PIN code not found in postal directory.');
+        if (!defaultAddress) setCity('');
+      }
+    } catch (error) {
+      console.error('Pincode API Error:', error);
+      setPincodeError('Network error while verifying PIN code. Please try again.');
+      if (!defaultAddress) setCity('');
+    } finally {
+      setIsVerifyingPincode(false);
+    }
+  }, [defaultAddress]);
+
+  // Debounced pincode change handler
+  const handlePincodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+    setPostalCode(value);
+
+    if (pincodeDebounceRef.current) {
+      clearTimeout(pincodeDebounceRef.current);
+    }
+
+    if (value.length < 6) {
+      if (!defaultAddress) setCity('');
+      setPincodeError(null);
+      return;
+    }
+
+    pincodeDebounceRef.current = setTimeout(() => {
+      verifyPincode(value);
+    }, 500);
+  };
+
+  // Cleanup debounce on unmount
+  useEffect(() => {
+    return () => {
+      if (pincodeDebounceRef.current) {
+        clearTimeout(pincodeDebounceRef.current);
+      }
+    };
+  }, []);
+
+  // --- Phone validation ---
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value.replace(/\D/g, '').slice(0, 10);
+    setPhone(value);
+
+    if (value.length === 0) {
+      setPhoneError(null);
+    } else if (value.length !== 10) {
+      setPhoneError('Phone number must be exactly 10 digits.');
+    } else {
+      setPhoneError(null);
+    }
+  };
+
+  // --- Checkout calculation ---
   const totalCost = items.reduce((sum, item) => sum + item.book.price * item.quantity, 0);
 
-  // Handle the backend order sequence mutation and prompt payment overlay modal
+  // --- Payment pipeline ---
   const handlePaymentPipeline = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!address.trim()) {
+      alert('Please enter a delivery address.');
+      return;
+    }
+    if (!city.trim()) {
+      alert('Please enter a city.');
+      return;
+    }
+    if (postalCode.length !== 6) {
+      setPincodeError('Please enter a valid 6-digit PIN code.');
+      return;
+    }
+    if (phone.length !== 10) {
+      setPhoneError('Phone number must be exactly 10 digits.');
+      return;
+    }
+
     if (items.length === 0 || !window.Razorpay) return;
 
     setProcessing(true);
@@ -166,16 +303,14 @@ export default function CheckoutPage() {
 
     const orderMeta = data.createOrder;
 
-    // Build options matching custom warm alabaster design patterns
     const options: RazorpayOptions = {
-      key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_placeholder', 
-      amount: orderMeta.totalAmount * 100, // Convert directly to paisa sub-units
+      key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_placeholder',
+      amount: orderMeta.totalAmount * 100,
       currency: 'USD',
       name: 'book bazaar //',
       description: `literature purchase ledger ref: #${orderMeta.id.slice(0, 8)}`,
       order_id: orderMeta.razorpayOrderId,
       handler: async function (response) {
-        // Verify payment confirmation block sequence against back-end verification systems
         const verifyMutation = `#graphql
           mutation ConfirmTransactionSignature($orderId: ID!, $paymentId: String!, $signature: String!) {
             verifyPayment(orderId: $orderId, razorpayPaymentId: $paymentId, razorpaySignature: $signature) {
@@ -199,7 +334,7 @@ export default function CheckoutPage() {
         email: user?.email || 'collector@domain.com',
       },
       theme: {
-        color: '#a34836', // Strict Terracotta layout signature match
+        color: '#a34836',
       },
     };
 
@@ -216,11 +351,19 @@ export default function CheckoutPage() {
     );
   }
 
+  const isSubmitDisabled =
+    processing ||
+    isVerifyingPincode ||
+    !!pincodeError ||
+    !!phoneError ||
+    phone.length !== 10 ||
+    postalCode.length !== 6 ||
+    !address.trim() ||
+    !city.trim();
+
   return (
     <div className="min-h-screen w-full bg-bg-main text-text-primary px-6 py-12 md:py-24 selection:bg-accent-cta selection:text-white">
       <div className="max-w-6xl mx-auto flex flex-col space-y-12">
-        
-        {/* Top Ledger Tracking Navigation Heading Bar */}
         <div className="flex flex-col space-y-2 border-b border-border-subtle pb-6 select-none">
           <Link href="/" className="font-mono text-[0.8rem] text-text-muted hover:text-text-primary transition-editorial w-max mb-2">
             ← abort transaction ledger
@@ -240,10 +383,7 @@ export default function CheckoutPage() {
             </Link>
           </div>
         ) : (
-          /* Multi-Column Minimal Invoice Split Layout Grid Grid Grid */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 md:gap-16 items-start">
-            
-            {/* Left Hand: Delivery Destination Ledger Matrices (7 Columns Wide) */}
             <form onSubmit={handlePaymentPipeline} className="lg:col-span-7 space-y-8">
               <h2 className="font-mono text-[0.85rem] uppercase tracking-wider text-text-muted border-b border-border-subtle pb-2">
                 01 / delivery node registry destination
@@ -263,6 +403,11 @@ export default function CheckoutPage() {
                     className="w-full bg-transparent border-b border-border-subtle focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem]"
                     style={{ borderRadius: '0px' }}
                   />
+                  {defaultAddress && (
+                    <p className="font-mono text-[0.6rem] text-text-muted mt-1">
+                      using default address; you may modify it.
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -279,6 +424,11 @@ export default function CheckoutPage() {
                       className="w-full bg-transparent border-b border-border-subtle focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem]"
                       style={{ borderRadius: '0px' }}
                     />
+                    {isVerifyingPincode && (
+                      <p className="font-mono text-[0.7rem] text-text-muted mt-1 animate-pulse">
+                        verifying pincode...
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-1">
@@ -287,13 +437,21 @@ export default function CheckoutPage() {
                     </label>
                     <input
                       type="text"
-                      required
+                      inputMode="numeric"
+                      maxLength={6}
                       value={postalCode}
-                      onChange={(e) => setPostalCode(e.target.value)}
+                      onChange={handlePincodeChange}
                       placeholder="700001"
-                      className="w-full bg-transparent border-b border-border-subtle focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem]"
+                      className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${
+                        pincodeError ? 'border-accent-cta' : 'border-border-subtle'
+                      }`}
                       style={{ borderRadius: '0px' }}
                     />
+                    {pincodeError && (
+                      <p className="font-mono text-[0.7rem] text-accent-cta mt-1">
+                        {pincodeError}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -303,20 +461,32 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     type="tel"
-                    required
+                    inputMode="numeric"
+                    maxLength={10}
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98300 00000"
-                    className="w-full bg-transparent border-b border-border-subtle focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem]"
+                    onChange={handlePhoneChange}
+                    placeholder="9830000000"
+                    className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${
+                      phoneError ? 'border-accent-cta' : 'border-border-subtle'
+                    }`}
                     style={{ borderRadius: '0px' }}
                   />
+                  {phoneError && (
+                    <p className="font-mono text-[0.7rem] text-accent-cta mt-1">
+                      {phoneError}
+                    </p>
+                  )}
+                  {userPhone && !phoneError && phone === userPhone && (
+                    <p className="font-mono text-[0.6rem] text-text-muted mt-1">
+                      using saved phone number.
+                    </p>
+                  )}
                 </div>
               </div>
 
-              {/* Stark Full-Width Purchase Invoice Trigger Button */}
               <button
                 type="submit"
-                disabled={processing}
+                disabled={isSubmitDisabled}
                 className="w-full bg-text-primary text-bg-main font-mono text-[0.85rem] uppercase tracking-wider py-4 transition-editorial hover:bg-accent-cta disabled:bg-text-muted cursor-pointer select-none"
                 style={{ borderRadius: '0px' }}
               >
@@ -324,13 +494,11 @@ export default function CheckoutPage() {
               </button>
             </form>
 
-            {/* Right Hand: Structured Invoice Sheet wrapped inside clean 1px Box (5 Columns Wide) */}
             <div className="lg:col-span-5 border border-text-primary bg-bg-main p-6 space-y-6">
               <h2 className="font-mono text-[0.85rem] uppercase tracking-wider text-text-primary border-b border-text-primary pb-3">
                 02 / statement overview sheet
               </h2>
 
-              {/* Linear Row Elements Stack */}
               <div className="space-y-4 max-h-[35vh] overflow-y-auto pr-1 no-scrollbar">
                 {items.map((item) => (
                   <div key={item.id} className="flex justify-between items-start text-[0.85rem] border-b border-dashed border-border-subtle pb-3">
@@ -349,7 +517,6 @@ export default function CheckoutPage() {
                 ))}
               </div>
 
-              {/* Total Settlement Calculation Ledger Segment */}
               <div className="space-y-2 pt-2">
                 <div className="flex justify-between font-mono text-[0.75rem] text-text-muted">
                   <span>subtotal ledger rows:</span>
@@ -365,15 +532,12 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {/* Security Warning Footnote */}
               <div className="bg-[#eae6dc] p-3 text-left border border-border-subtle">
                 <p className="font-mono text-[0.68rem] text-text-muted leading-relaxed uppercase">
                   Notice: physical print volumes are bound immediately upon payment clearance signature. transaction settlement provided securely via razorpay end-to-end telemetry hooks.
                 </p>
               </div>
-
             </div>
-
           </div>
         )}
       </div>

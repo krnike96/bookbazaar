@@ -3,7 +3,7 @@ import { prisma } from '../../lib/prisma';
 import { GraphQLContext } from '../context/types';
 import { SignupInput, LoginInput } from '../sevices/AuthService';
 import { BookService, BookFilters, BookCreateInput, BookUpdateInput } from '../sevices/BookService';
-
+import { AddressInput, UpdateAddressInput } from '../sevices/AddressService';
 /**
  * Complete Book Bazaar GraphQL Schema Definitions
  */
@@ -38,6 +38,8 @@ export const typeDefs = `#graphql
     name: String!
     email: String!
     role: Role!
+    phone: String                    
+    addresses: [Address!]!           
   }
 
   type Category {
@@ -55,8 +57,23 @@ export const typeDefs = `#graphql
     stock: Int!
     coverImage: String
     category: Category!
-    createdAt: DateTime!   # <-- added
-    updatedAt: DateTime!   # <-- added
+    createdAt: DateTime!
+    updatedAt: DateTime!
+  }
+
+  type Address {
+    id: ID!
+    userId: ID!
+    label: String
+    addressLine1: String!
+    addressLine2: String
+    city: String!
+    state: String!
+    postalCode: String!
+    country: String!
+    isDefault: Boolean!
+    createdAt: DateTime!
+    updatedAt: DateTime!
   }
 
   type CartItem {
@@ -106,6 +123,7 @@ export const typeDefs = `#graphql
     name: String!
     email: String!
     password: String!
+    phone: String   # <-- added
   }
 
   input LoginInput {
@@ -139,6 +157,27 @@ export const typeDefs = `#graphql
     categoryId: ID
   }
 
+  input AddressInput {
+    label: String
+    addressLine1: String!
+    addressLine2: String
+    city: String!
+    state: String!
+    postalCode: String!
+    country: String
+  }
+
+  input UpdateAddressInput {
+    label: String
+    addressLine1: String
+    addressLine2: String
+    city: String
+    state: String
+    postalCode: String
+    country: String
+    isDefault: Boolean
+  }
+
   type CheckoutResponse {
     id: ID!
     totalAmount: Float!
@@ -162,6 +201,10 @@ export const typeDefs = `#graphql
 
     # Order Queries
     getUserOrders: [Order!]!
+
+    # Address Queries
+    addresses: [Address!]!          # <-- added
+    address(id: ID!): Address       # <-- added
   }
 
   type Mutation {
@@ -182,6 +225,12 @@ export const typeDefs = `#graphql
     createBook(input: BookCreateInput!): Book!
     updateBook(id: ID!, input: BookUpdateInput!): Book!
     deleteBook(id: ID!): Book!
+
+    # Address Mutations (new)
+    createAddress(input: AddressInput!): Address!
+    updateAddress(id: ID!, input: UpdateAddressInput!): Address!
+    deleteAddress(id: ID!): Address!
+    setDefaultAddress(id: ID!): Address!
   }
 `;
 
@@ -194,7 +243,10 @@ export const resolvers = {
 
     me: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) return null;
-      return prisma.user.findUnique({ where: { id: context.userId } });
+      return prisma.user.findUnique({
+        where: { id: context.userId },
+        include: { addresses: true },
+      });
     },
 
     books: async (_parent: unknown, { filters }: { filters?: BookFilters }, context: GraphQLContext) => {
@@ -217,6 +269,16 @@ export const resolvers = {
     getUserOrders: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication required to view order history.');
       return context.services.orderPayment.getUserOrders(context.userId);
+    },
+
+    addresses: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      return context.services.address.getUserAddresses(context.userId);
+    },
+
+    address: async (_parent: unknown, { id }: { id: string }, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      return context.services.address.getAddressById(id);
     },
   },
 
@@ -308,6 +370,43 @@ export const resolvers = {
       if (!context.userId) throw new Error('Authentication required.');
       if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
       return context.services.book.delete(id);
+    },
+
+    // --- Address Mutations ---
+    createAddress: async (
+      _parent: unknown,
+      { input }: { input: AddressInput },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      return context.services.address.createAddress(context.userId, input);
+    },
+
+    updateAddress: async (
+      _parent: unknown,
+      { id, input }: { id: string; input: UpdateAddressInput },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      return context.services.address.updateAddress(id, input);
+    },
+
+    deleteAddress: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      return context.services.address.deleteAddress(id);
+    },
+
+    setDefaultAddress: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      return context.services.address.setDefaultAddress(context.userId, id);
     },
   },
 };
