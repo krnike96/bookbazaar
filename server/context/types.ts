@@ -1,5 +1,5 @@
 // server/context/types.ts
-import { Role } from '../../generated/prisma/enums';
+import { Role, OrderStatus } from '../../generated/prisma/enums';
 import { BookFilters, BookCreateInput, BookUpdateInput } from '../sevices/BookService';
 import { AddressInput, UpdateAddressInput } from '../sevices/AddressService';
 
@@ -33,6 +33,9 @@ export interface IOrderPaymentService {
   createOrder(userId: string, checkoutData: unknown): Promise<unknown>;
   verifyPayment(userId: string, input: unknown): Promise<unknown>;
   getUserOrders(userId: string): Promise<unknown[]>;
+  // Admin methods
+  getAllOrders(status?: OrderStatus): Promise<unknown[]>;
+  updateOrderStatus(orderId: string, status: OrderStatus): Promise<unknown>;
 }
 
 export interface IAddressService {

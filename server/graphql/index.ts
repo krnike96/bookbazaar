@@ -3,7 +3,9 @@ import { prisma } from '../../lib/prisma';
 import { GraphQLContext } from '../context/types';
 import { SignupInput, LoginInput } from '../sevices/AuthService';
 import { BookService, BookFilters, BookCreateInput, BookUpdateInput } from '../sevices/BookService';
-import { AddressInput, UpdateAddressInput } from '../sevices/AddressService'; 
+import { AddressInput, UpdateAddressInput } from '../sevices/AddressService';
+import { OrderStatus } from '../../generated/prisma/enums';
+
 /**
  * Complete Book Bazaar GraphQL Schema Definitions
  */
@@ -107,6 +109,7 @@ export const typeDefs = `#graphql
   type Order {
     id: ID!
     userId: ID!
+    user: User!                # <-- added
     totalAmount: Float!
     status: OrderStatus!
     items: [OrderItem!]!
@@ -205,6 +208,9 @@ export const typeDefs = `#graphql
     # Address Queries
     addresses: [Address!]!
     address(id: ID!): Address
+
+    # Admin Queries
+    orders(status: OrderStatus): [Order!]!   # <-- added
   }
 
   type Mutation {
@@ -234,6 +240,9 @@ export const typeDefs = `#graphql
     updateAddress(id: ID!, input: UpdateAddressInput!): Address!
     deleteAddress(id: ID!): Address!
     setDefaultAddress(id: ID!): Address!
+
+    # Admin Order Mutations
+    updateOrderStatus(id: ID!, status: OrderStatus!): Order!   # <-- added
   }
 `;
 
@@ -290,6 +299,12 @@ export const resolvers = {
       if (!context.userId) throw new Error('Authentication required.');
       return context.services.address.getAddressById(id);
     },
+
+    orders: async (_parent: unknown, { status }: { status?: OrderStatus }, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return context.services.orderPayment.getAllOrders(status);
+    },
   },
 
   Mutation: {
@@ -309,7 +324,6 @@ export const resolvers = {
     ) => {
       if (!context.userId) throw new Error('Authentication required.');
 
-      // Validate phone: exactly 10 digits
       if (!/^\d{10}$/.test(phone)) {
         throw new Error('Phone number must be exactly 10 digits.');
       }
@@ -444,6 +458,17 @@ export const resolvers = {
     ) => {
       if (!context.userId) throw new Error('Authentication required.');
       return context.services.address.setDefaultAddress(context.userId, id);
+    },
+
+    // --- Admin Order Mutations ---
+    updateOrderStatus: async (
+      _parent: unknown,
+      { id, status }: { id: string; status: OrderStatus },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return context.services.orderPayment.updateOrderStatus(id, status);
     },
   },
 };

@@ -210,4 +210,45 @@ export class OrderPaymentService implements IOrderPaymentService {
       orderBy: { createdAt: 'desc' }
     });
   }
+
+  // ---- Admin methods ----
+
+  /**
+   * Fetch all orders (admin only). Optionally filter by status.
+   */
+  async getAllOrders(status?: OrderStatus): Promise<unknown[]> {
+    return prisma.order.findMany({
+      where: status ? { status } : {},
+      include: {
+        user: true,
+        items: { include: { book: true } },
+        payment: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /**
+   * Update the status of an order (admin only).
+   */
+  async updateOrderStatus(orderId: string, status: OrderStatus): Promise<unknown> {
+    if (!orderId) throw new Error('Order ID is required.');
+    if (!status) throw new Error('Order status is required.');
+
+    // Verify order exists
+    const order = await prisma.order.findUnique({
+      where: { id: orderId },
+    });
+    if (!order) throw new Error(`Order with id '${orderId}' not found.`);
+
+    return prisma.order.update({
+      where: { id: orderId },
+      data: { status },
+      include: {
+        user: true,
+        items: { include: { book: true } },
+        payment: true,
+      },
+    });
+  }
 }

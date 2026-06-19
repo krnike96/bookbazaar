@@ -31,9 +31,14 @@ export default function Header() {
             about
           </Link>
           {user && user.role === 'ADMIN' && (
-            <Link href="/admin/books" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
-              admin
-            </Link>
+            <>
+              <Link href="/admin/books" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+                books
+              </Link>
+              <Link href="/admin/orders" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+                orders
+              </Link>
+            </>
           )}
           <button
             onClick={() => setCartOpen(true)}
@@ -136,9 +141,14 @@ export default function Header() {
               </Link>
             )}
             {user && user.role === 'ADMIN' && (
-              <Link href="/admin/books" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
-                admin
-              </Link>
+              <>
+                <Link href="/admin/books" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                  admin books
+                </Link>
+                <Link href="/admin/orders" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                  admin orders
+                </Link>
+              </>
             )}
             <button
               onClick={() => {
