@@ -34,6 +34,18 @@ interface CreateOrderResponse {
   };
 }
 
+interface Address {
+  id: string;
+  label: string | null;
+  addressLine1: string;
+  addressLine2: string | null;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+  isDefault: boolean;
+}
+
 interface RazorpayOptions {
   key: string;
   amount: number;
@@ -67,6 +79,23 @@ declare global {
   }
 }
 
+// GraphQL mutations for address creation (same as in profile)
+const CREATE_ADDRESS = `#graphql
+  mutation CreateAddress($input: AddressInput!) {
+    createAddress(input: $input) {
+      id
+      label
+      addressLine1
+      addressLine2
+      city
+      state
+      postalCode
+      country
+      isDefault
+    }
+  }
+`;
+
 export default function CheckoutPage() {
   const { user, refreshSession } = useApp();
   const router = useRouter();
@@ -81,6 +110,10 @@ export default function CheckoutPage() {
   const [postalCode, setPostalCode] = useState('');
   const [phone, setPhone] = useState('');
 
+  // Address selection state
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
+  const [addresses, setAddresses] = useState<Address[]>([]);
+
   // Pincode verification state
   const [pincodeError, setPincodeError] = useState<string | null>(null);
   const [isVerifyingPincode, setIsVerifyingPincode] = useState(false);
@@ -89,14 +122,29 @@ export default function CheckoutPage() {
   // Phone validation state
   const [phoneError, setPhoneError] = useState<string | null>(null);
 
+  // Address form modal state (for adding new address)
+  const [isAddressFormOpen, setIsAddressFormOpen] = useState(false);
+  const [addressForm, setAddressForm] = useState({
+    label: '',
+    addressLine1: '',
+    addressLine2: '',
+    city: '',
+    state: '',
+    postalCode: '',
+    country: 'India',
+  });
+  const [submittingAddress, setSubmittingAddress] = useState(false);
+  const [addressFormError, setAddressFormError] = useState<string | null>(null);
+  const [isVerifyingPincodeForm, setIsVerifyingPincodeForm] = useState(false);
+
   // Ref to track if we already prefilled the form from user data
   const hasPrefilledRef = useRef(false);
 
-  // Get default address from user
+  // Get default address and user phone
   const defaultAddress = user?.addresses?.find(addr => addr.isDefault);
   const userPhone = user?.phone;
 
-  // Memoized cart items loader
+  // --- Load cart items ---
   const loadInvoiceData = useCallback(async () => {
     setLoading(true);
     const query = `#graphql
@@ -123,7 +171,33 @@ export default function CheckoutPage() {
     setLoading(false);
   }, []);
 
-  // Securely load the Razorpay script
+  // --- Load addresses from user ---
+  useEffect(() => {
+    if (user) {
+      setAddresses(user.addresses || []);
+    }
+  }, [user]);
+
+  // --- Prefill form with default address and phone ---
+  useEffect(() => {
+    if (user && !loading && !hasPrefilledRef.current) {
+      const timer = setTimeout(() => {
+        if (defaultAddress) {
+          setAddress(defaultAddress.addressLine1);
+          setCity(defaultAddress.city);
+          setPostalCode(defaultAddress.postalCode);
+          setSelectedAddressId(defaultAddress.id);
+        }
+        if (userPhone) {
+          setPhone(userPhone);
+        }
+        hasPrefilledRef.current = true;
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+  }, [user, loading, defaultAddress, userPhone]);
+
+  // --- Load Razorpay script ---
   useEffect(() => {
     let isMounted = true;
 
@@ -146,26 +220,27 @@ export default function CheckoutPage() {
     };
   }, [loadInvoiceData]);
 
-  // Prefill form with default address and phone (only once, async to avoid React warning)
-  useEffect(() => {
-    if (user && !loading && !hasPrefilledRef.current) {
-      // Schedule state updates asynchronously to avoid React's warning
-      const timer = setTimeout(() => {
-        if (defaultAddress) {
-          setAddress(defaultAddress.addressLine1);
-          setCity(defaultAddress.city);
-          setPostalCode(defaultAddress.postalCode);
-        }
-        if (userPhone) {
-          setPhone(userPhone);
-        }
-        hasPrefilledRef.current = true;
-      }, 0);
-      return () => clearTimeout(timer);
+  // --- Address selection handler ---
+  const handleAddressSelect = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const id = e.target.value;
+    setSelectedAddressId(id);
+    if (id) {
+      const addr = addresses.find(a => a.id === id);
+      if (addr) {
+        setAddress(addr.addressLine1);
+        setCity(addr.city);
+        setPostalCode(addr.postalCode);
+        // optionally fill city and state if needed
+      }
+    } else {
+      // if "new address" is selected, clear fields
+      setAddress('');
+      setCity('');
+      setPostalCode('');
     }
-  }, [user, loading, defaultAddress, userPhone]);
+  };
 
-  // --- Pincode verification and auto‑fill ---
+  // --- Pincode verification for checkout form ---
   const verifyPincodeHandler = useCallback(async (pincode: string) => {
     const result = await verifyPincode(pincode);
     if (result.valid) {
@@ -177,7 +252,6 @@ export default function CheckoutPage() {
     }
   }, [defaultAddress]);
 
-  // Debounced pincode change handler
   const handlePincodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value.replace(/\D/g, '').slice(0, 6);
     setPostalCode(value);
@@ -197,15 +271,6 @@ export default function CheckoutPage() {
     }, 500);
   };
 
-  // Cleanup debounce on unmount
-  useEffect(() => {
-    return () => {
-      if (pincodeDebounceRef.current) {
-        clearTimeout(pincodeDebounceRef.current);
-      }
-    };
-  }, []);
-
   // --- Phone validation ---
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value.replace(/\D/g, '').slice(0, 10);
@@ -220,10 +285,96 @@ export default function CheckoutPage() {
     }
   };
 
-  // --- Checkout calculation ---
+  // --- Address form modal handlers ---
+  const resetAddressForm = () => {
+    setAddressForm({
+      label: '',
+      addressLine1: '',
+      addressLine2: '',
+      city: '',
+      state: '',
+      postalCode: '',
+      country: 'India',
+    });
+    setAddressFormError(null);
+    setIsAddressFormOpen(false);
+  };
+
+  const openAddressForm = () => {
+    resetAddressForm();
+    setIsAddressFormOpen(true);
+  };
+
+  const handleAddressFormChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => {
+    const { name, value } = e.target;
+    setAddressForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const verifyPostalCodeForm = useCallback(async (pincode: string) => {
+    if (pincode.length !== 6) return;
+    setIsVerifyingPincodeForm(true);
+    setAddressFormError(null);
+    const result = await verifyPincode(pincode);
+    setIsVerifyingPincodeForm(false);
+    if (result.valid) {
+      setAddressForm((prev) => ({
+        ...prev,
+        city: result.city || prev.city,
+        state: result.state || prev.state,
+      }));
+    } else {
+      setAddressFormError(result.error || 'Invalid PIN code.');
+    }
+  }, []);
+
+  const handlePostalCodeFormChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+    setAddressForm((prev) => ({ ...prev, postalCode: value }));
+    if (value.length === 6) {
+      verifyPostalCodeForm(value);
+    }
+  };
+
+  const handleAddressSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmittingAddress(true);
+    setAddressFormError(null);
+
+    const { label, addressLine1, addressLine2, city, state, postalCode, country } = addressForm;
+
+    if (!addressLine1 || !city || !state || !postalCode) {
+      setAddressFormError('Address line 1, city, state, and postal code are required.');
+      setSubmittingAddress(false);
+      return;
+    }
+
+    const input = {
+      label: label || null,
+      addressLine1,
+      addressLine2: addressLine2 || null,
+      city,
+      state,
+      postalCode,
+      country,
+    };
+
+    const { errors } = await fetchGraphQL(CREATE_ADDRESS, { input });
+    if (errors) {
+      setAddressFormError(errors[0].message);
+    } else {
+      resetAddressForm();
+      await refreshSession();
+      // The user object will update, and the addresses list will refresh via the effect
+      // Also select the new address (it will be default if first)
+    }
+    setSubmittingAddress(false);
+  };
+
+  // --- Payment ---
   const totalCost = items.reduce((sum, item) => sum + item.book.price * item.quantity, 0);
 
-  // --- Payment pipeline ---
   const handlePaymentPipeline = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -313,6 +464,7 @@ export default function CheckoutPage() {
     setProcessing(false);
   };
 
+  // --- Loading state ---
   if (loading) {
     return (
       <div className="min-h-screen bg-bg-main flex items-center justify-center font-mono text-[0.85rem] text-text-muted">
@@ -360,6 +512,29 @@ export default function CheckoutPage() {
               </h2>
 
               <div className="space-y-6">
+                {/* Address Selection Dropdown */}
+                {addresses.length > 0 && (
+                  <div className="space-y-1">
+                    <label className="block font-mono text-[0.75rem] text-text-muted uppercase">
+                      saved address
+                    </label>
+                    <select
+                      value={selectedAddressId}
+                      onChange={handleAddressSelect}
+                      className="w-full bg-transparent border border-border-subtle focus:border-text-primary text-text-primary px-3 py-2 transition-editorial font-mono"
+                      style={{ borderRadius: '0px' }}
+                    >
+                      <option value="">select a saved address</option>
+                      {addresses.map((addr) => (
+                        <option key={addr.id} value={addr.id}>
+                          {addr.label || 'unnamed'} – {addr.addressLine1}, {addr.city}
+                        </option>
+                      ))}
+                      <option value="__new">+ add new address</option>
+                    </select>
+                  </div>
+                )}
+
                 <div className="space-y-1">
                   <label className="block font-mono text-[0.75rem] text-text-muted uppercase">
                     street print destination address
@@ -412,8 +587,9 @@ export default function CheckoutPage() {
                       value={postalCode}
                       onChange={handlePincodeChange}
                       placeholder="700001"
-                      className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${pincodeError ? 'border-accent-cta' : 'border-border-subtle'
-                        }`}
+                      className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${
+                        pincodeError ? 'border-accent-cta' : 'border-border-subtle'
+                      }`}
                       style={{ borderRadius: '0px' }}
                     />
                     {pincodeError && (
@@ -435,8 +611,9 @@ export default function CheckoutPage() {
                     value={phone}
                     onChange={handlePhoneChange}
                     placeholder="9830000000"
-                    className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${phoneError ? 'border-accent-cta' : 'border-border-subtle'
-                      }`}
+                    className={`w-full bg-transparent border-b focus:border-text-primary text-text-primary py-2 transition-editorial font-mono text-[0.85rem] ${
+                      phoneError ? 'border-accent-cta' : 'border-border-subtle'
+                    }`}
                     style={{ borderRadius: '0px' }}
                   />
                   {phoneError && (
@@ -509,6 +686,177 @@ export default function CheckoutPage() {
           </div>
         )}
       </div>
+
+      {/* Address Form Modal (for adding new address during checkout) */}
+      {isAddressFormOpen && (
+        <>
+          <div
+            className="fixed inset-0 bg-text-primary/10 backdrop-blur-[1px] z-40"
+            onClick={resetAddressForm}
+          />
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="w-full max-w-2xl bg-bg-main border border-border-subtle p-8 max-h-[90vh] overflow-y-auto"
+              style={{ borderRadius: '0px' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="font-serif text-2xl font-normal">add new address</h2>
+                <button
+                  onClick={resetAddressForm}
+                  className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {addressFormError && (
+                <div className="mb-4 p-3 border border-accent-cta bg-accent-cta/5 text-accent-cta font-mono text-[0.8rem]">
+                  error: {addressFormError}
+                </div>
+              )}
+
+              <form onSubmit={handleAddressSubmit} className="space-y-5">
+                <div>
+                  <label className="block font-mono text-[0.75rem] text-text-muted uppercase tracking-wider mb-1">
+                    label (optional)
+                  </label>
+                  <input
+                    type="text"
+                    name="label"
+                    value={addressForm.label}
+                    onChange={handleAddressFormChange}
+                    placeholder="home, work, etc."
+                    className="w-full bg-transparent border border-border-subtle focus:border-text-primary text-text-primary px-3 py-2 transition-editorial font-mono"
+                    style={{ borderRadius: '0px' }}
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[0.75rem] text-text-muted uppercase tracking-wider mb-1">
+                    address line 1 *
+                  </label>
+                  <input
+                    type="text"
+                    name="addressLine1"
+                    value={addressForm.addressLine1}
+                    onChange={handleAddressFormChange}
+                    required
+                    placeholder="12 archival boulevard"
+                    className="w-full bg-transparent border border-border-subtle focus:border-text-primary text-text-primary px-3 py-2 transition-editorial font-mono"
+                    style={{ borderRadius: '0px' }}
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-mono text-[0.75rem] text-text-muted uppercase tracking-wider mb-1">
+                    address line 2 (optional)
+                  </label>
+                  <input
+                    type="text"
+                    name="addressLine2"
+                    value={addressForm.addressLine2}
+                    onChange={handleAddressFormChange}
+                    placeholder="floor, apartment, etc."
+                    className="w-full bg-transparent border border-border-subtle focus:border-text-primary text-text-primary px-3 py-2 transition-editorial font-mono"
+                    style={{ borderRadius: '0px' }}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-mono text-[0.75rem] text-text-muted uppercase tracking-wider mb-1">
+                      city *
+                    </label>
+                    <input
+                      type="text"
+                      name="city"
+                      value={addressForm.city}
+                      onChange={handleAddressFormChange}
+                      required
+                      placeholder="calcutta"
+                      className="w-full bg-transparent border border-border-subtle focus:border-text-primary text-text-primary px-3 py-2 transition-editorial font-mono"
+                      style={{ borderRadius: '0px' }}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-mono text-[0.75rem] text-text-muted uppercase tracking-wider mb-1">
+                      state *
+                    </label>
+                    <input
+                      type="text"
+                      name="state"
+                      value={addressForm.state}
+                      onChange={handleAddressFormChange}
+                      required
+                      placeholder="west bengal"
+                      className="w-full bg-transparent border border-border-subtle focus:border-text-primary text-text-primary px-3 py-2 transition-editorial font-mono"
+                      style={{ borderRadius: '0px' }}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-mono text-[0.75rem] text-text-muted uppercase tracking-wider mb-1">
+                      postal code *
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      name="postalCode"
+                      value={addressForm.postalCode}
+                      onChange={handlePostalCodeFormChange}
+                      required
+                      placeholder="700001"
+                      className="w-full bg-transparent border border-border-subtle focus:border-text-primary text-text-primary px-3 py-2 transition-editorial font-mono"
+                      style={{ borderRadius: '0px' }}
+                    />
+                    {isVerifyingPincodeForm && (
+                      <p className="font-mono text-[0.7rem] text-text-muted mt-1 animate-pulse">
+                        verifying pincode...
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block font-mono text-[0.75rem] text-text-muted uppercase tracking-wider mb-1">
+                      country
+                    </label>
+                    <input
+                      type="text"
+                      name="country"
+                      value={addressForm.country}
+                      onChange={handleAddressFormChange}
+                      placeholder="India"
+                      className="w-full bg-transparent border border-border-subtle focus:border-text-primary text-text-primary px-3 py-2 transition-editorial font-mono"
+                      style={{ borderRadius: '0px' }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-4 pt-4 border-t border-border-subtle">
+                  <button
+                    type="submit"
+                    disabled={submittingAddress}
+                    className="flex-1 bg-text-primary text-bg-main font-mono text-[0.85rem] uppercase tracking-wider py-3 transition-editorial hover:bg-accent-cta disabled:bg-text-muted"
+                    style={{ borderRadius: '0px' }}
+                  >
+                    {submittingAddress ? 'saving...' : 'add address'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetAddressForm}
+                    className="flex-1 bg-transparent border border-text-primary text-text-primary font-mono text-[0.85rem] uppercase tracking-wider py-3 transition-editorial hover:bg-border-subtle"
+                    style={{ borderRadius: '0px' }}
+                  >
+                    cancel
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

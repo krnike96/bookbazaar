@@ -22,7 +22,7 @@ export default function Header() {
           </Link>
         </div>
 
-        {/* Center: Desktop Navigation (visible only on large screens) */}
+        {/* Center: Desktop Navigation */}
         <nav className="hidden lg:flex items-center space-x-6 xl:space-x-8">
           <Link href="/" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
             books
@@ -30,16 +30,6 @@ export default function Header() {
           <Link href="/about" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
             about
           </Link>
-          {user && (
-            <Link href="/orders" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
-              orders
-            </Link>
-          )}
-          {user && (
-            <Link href="/profile" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
-              profile
-            </Link>
-          )}
           {user && user.role === 'ADMIN' && (
             <Link href="/admin/books" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
               admin
@@ -54,9 +44,9 @@ export default function Header() {
           </button>
         </nav>
 
-        {/* Right: Search (always visible), Auth, Hamburger */}
+        {/* Right: Search, Auth, Hamburger */}
         <div className="flex items-center space-x-3 sm:space-x-4 lg:space-x-6">
-          {/* Search – always visible */}
+          {/* Search */}
           <div className="flex items-center space-x-2 border-b border-transparent focus-within:border-text-primary transition-editorial py-0.5">
             <svg className="w-3.5 h-3.5 text-text-muted" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="square" strokeLinejoin="miter" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -95,7 +85,7 @@ export default function Header() {
             )}
           </div>
 
-          {/* Hamburger (visible on medium and smaller) */}
+          {/* Hamburger */}
           <button
             onClick={toggleMenu}
             className="block lg:hidden text-text-primary focus:outline-none"
@@ -108,7 +98,7 @@ export default function Header() {
         </div>
       </header>
 
-      {/* Mobile Navigation Overlay */}
+      {/* Mobile Menu Overlay */}
       {isMobileMenuOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/20 backdrop-blur-sm transition-opacity"
@@ -116,7 +106,7 @@ export default function Header() {
         />
       )}
 
-      {/* Mobile Navigation Drawer */}
+      {/* Mobile Drawer */}
       <div
         className={`fixed top-0 right-0 h-full w-[280px] bg-bg-main border-l border-border-subtle z-50 transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isMobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
@@ -140,11 +130,6 @@ export default function Header() {
             <Link href="/about" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
               about
             </Link>
-            {user && (
-              <Link href="/orders" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
-                orders
-              </Link>
-            )}
             {user && (
               <Link href="/profile" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                 profile

@@ -23,6 +23,25 @@ interface Address {
   updatedAt: string;
 }
 
+interface OrderItem {
+  id: string;
+  quantity: number;
+  price: number;
+  book: {
+    id: string;
+    title: string;
+    author: string;
+  };
+}
+
+interface Order {
+  id: string;
+  totalAmount: number;
+  status: 'PENDING' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  createdAt: string;
+  items: OrderItem[];
+}
+
 // --- Queries & Mutations ---
 const UPDATE_USER_PHONE = `#graphql
   mutation UpdateUserPhone($phone: String!) {
@@ -82,17 +101,46 @@ const SET_DEFAULT_ADDRESS = `#graphql
   }
 `;
 
+const GET_USER_ORDERS = `#graphql
+  query GetUserOrders {
+    getUserOrders {
+      id
+      totalAmount
+      status
+      createdAt
+      items {
+        id
+        quantity
+        price
+        book {
+          id
+          title
+          author
+        }
+      }
+    }
+  }
+`;
+
+const statusColorMap: Record<Order['status'], string> = {
+  PENDING: 'text-text-muted',
+  PROCESSING: 'text-accent-cta',
+  SHIPPED: 'text-accent-cta',
+  DELIVERED: 'text-green-700',
+  CANCELLED: 'text-red-600',
+};
+
 export default function ProfilePage() {
   const { user, refreshSession, loading: authLoading } = useApp();
   const router = useRouter();
 
-  // Local state for phone editing
+  // --- Phone state ---
   const [phoneInput, setPhoneInput] = useState('');
   const [isSavingPhone, setIsSavingPhone] = useState(false);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [phoneSuccess, setPhoneSuccess] = useState(false);
 
-  // Address form state (for create/edit)
+  // --- Address form state ---
   const [isAddressFormOpen, setIsAddressFormOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState<Address | null>(null);
   const [addressForm, setAddressForm] = useState({
@@ -108,9 +156,14 @@ export default function ProfilePage() {
   const [addressError, setAddressError] = useState<string | null>(null);
   const [isVerifyingPincode, setIsVerifyingPincode] = useState(false);
 
-  // Address list
+  // --- Address list ---
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // --- Orders state ---
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState<boolean>(true);
+  const [ordersError, setOrdersError] = useState<string | null>(null);
 
   // Refs for debouncing pincode verification
   const pincodeDebounceRef = useRef<NodeJS.Timeout | null>(null);
@@ -122,11 +175,29 @@ export default function ProfilePage() {
     }
   }, [user, authLoading, router]);
 
-  // Update local state whenever user changes (no guard, always sync)
+  // Update local state whenever user changes
   useEffect(() => {
     if (user) {
       setAddresses(user.addresses || []);
       setPhoneInput(user.phone || '');
+    }
+  }, [user]);
+
+  // Fetch orders on mount and when user changes
+  useEffect(() => {
+    if (user) {
+      const fetchOrders = async () => {
+        setOrdersLoading(true);
+        setOrdersError(null);
+        const { data, errors } = await fetchGraphQL<{ getUserOrders: Order[] }>(GET_USER_ORDERS);
+        if (errors) {
+          setOrdersError(errors[0]?.message || 'Failed to load orders.');
+        } else if (data?.getUserOrders) {
+          setOrders(data.getUserOrders);
+        }
+        setOrdersLoading(false);
+      };
+      fetchOrders();
     }
   }, [user]);
 
@@ -140,7 +211,7 @@ export default function ProfilePage() {
   }, []);
 
   // --- Phone update ---
-  const handlePhoneSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
+  const handlePhoneSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanPhone = phoneInput.replace(/\D/g, '');
     if (cleanPhone.length !== 10) {
@@ -156,7 +227,7 @@ export default function ProfilePage() {
       setPhoneError(errors[0].message);
     } else {
       setPhoneSuccess(true);
-      await refreshSession(); // This updates user, triggering the effect above
+      await refreshSession();
       setTimeout(() => setPhoneSuccess(false), 3000);
     }
     setIsSavingPhone(false);
@@ -229,12 +300,10 @@ export default function ProfilePage() {
     const value = e.target.value.replace(/\D/g, '').slice(0, 6);
     setAddressForm((prev) => ({ ...prev, postalCode: value }));
 
-    // Clear previous debounce
     if (pincodeDebounceRef.current) {
       clearTimeout(pincodeDebounceRef.current);
     }
 
-    // Only verify if we have 6 digits
     if (value.length === 6) {
       pincodeDebounceRef.current = setTimeout(() => {
         verifyPostalCode(value);
@@ -280,7 +349,7 @@ export default function ProfilePage() {
       setAddressError(errors[0].message);
     } else {
       resetAddressForm();
-      await refreshSession(); // Updates user → triggers effect
+      await refreshSession();
     }
     setSubmittingAddress(false);
   };
@@ -336,7 +405,7 @@ export default function ProfilePage() {
             your profile //
           </h1>
           <p className="font-serif text-[1.1rem] text-text-muted mt-2 leading-relaxed">
-            manage your personal details and saved addresses.
+            manage your personal details, saved addresses, and order history.
           </p>
         </div>
 
@@ -406,7 +475,7 @@ export default function ProfilePage() {
         </section>
 
         {/* Addresses */}
-        <section className="border border-border-subtle p-6 md:p-8 space-y-6">
+        <section className="mb-12 border border-border-subtle p-6 md:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="font-mono text-[0.85rem] uppercase tracking-wider text-text-muted">
               saved addresses
@@ -475,6 +544,92 @@ export default function ProfilePage() {
                     >
                       {deletingId === addr.id ? '...' : 'delete'}
                     </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Orders Section */}
+        <section className="border border-border-subtle p-6 md:p-8 space-y-6">
+          <h2 className="font-mono text-[0.85rem] uppercase tracking-wider text-text-muted">
+            order history
+          </h2>
+
+          {ordersLoading ? (
+            <p className="font-mono text-[0.85rem] text-text-muted animate-pulse">loading orders...</p>
+          ) : ordersError ? (
+            <p className="font-serif text-[1rem] text-accent-cta italic">{ordersError}</p>
+          ) : orders.length === 0 ? (
+            <p className="font-serif text-[1rem] text-text-muted italic py-4">
+              you have not placed any orders yet.
+            </p>
+          ) : (
+            <div className="space-y-8">
+              {orders.map((order) => (
+                <div
+                  key={order.id}
+                  className="border border-border-subtle bg-bg-main p-4 md:p-6 space-y-4"
+                >
+                  {/* Order header */}
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border-subtle pb-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono text-[0.75rem] text-text-muted">
+                          order #{order.id.slice(0, 8)}
+                        </span>
+                        <span
+                          className={`font-mono text-[0.7rem] uppercase tracking-wider px-2 py-0.5 border ${statusColorMap[order.status]}`}
+                        >
+                          {order.status.toLowerCase()}
+                        </span>
+                      </div>
+                      <time
+                        dateTime={order.createdAt}
+                        className="font-mono text-[0.75rem] text-text-muted block"
+                      >
+                        {new Date(order.createdAt).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric',
+                        })}
+                      </time>
+                    </div>
+                    <div className="text-right">
+                      <span className="font-mono text-[1.1rem] font-medium text-text-primary">
+                        ${order.totalAmount.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Items list */}
+                  <div className="space-y-2">
+                    {order.items.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between text-[0.85rem] border-b border-dashed border-border-subtle pb-2 last:border-0"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <p className="font-serif font-medium text-text-primary truncate">
+                            {item.book.title}
+                          </p>
+                          <p className="font-mono text-[0.7rem] text-text-muted">
+                            by {item.book.author.toLowerCase()} · qty: {item.quantity}
+                          </p>
+                        </div>
+                        <span className="font-mono text-text-primary whitespace-nowrap ml-4">
+                          ${(item.price * item.quantity).toFixed(2)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Total */}
+                  <div className="pt-2 border-t border-border-subtle text-right">
+                    <span className="font-mono text-[0.75rem] text-text-muted">
+                      total: ${order.totalAmount.toFixed(2)}
+                    </span>
                   </div>
                 </div>
               ))}
