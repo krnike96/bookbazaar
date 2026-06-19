@@ -24,7 +24,7 @@ interface GetCartResponse {
 }
 
 export default function CartDrawer() {
-  const { isCartOpen, setCartOpen, refreshSession } = useApp();
+  const { isCartOpen, setCartOpen, refreshSession, user } = useApp();
   const [items, setItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
 
@@ -73,8 +73,8 @@ export default function CartDrawer() {
 
   const updateQuantity = async (cartItemId: string, newQty: number) => {
     if (newQty < 1) return;
-    
-    // Updated parameter from id to itemId to match schema validation rules
+    if (user?.role === 'ADMIN') return; // disable for admin
+
     const query = `#graphql
       mutation ChangeCartQuantity($itemId: ID!, $quantity: Int!) {
         updateCartItemQuantity(itemId: $itemId, quantity: $quantity) {
@@ -82,12 +82,12 @@ export default function CartDrawer() {
         }
       }
     `;
-    
-    const { errors } = await fetchGraphQL(query, { 
-      itemId: cartItemId, 
-      quantity: newQty 
+
+    const { errors } = await fetchGraphQL(query, {
+      itemId: cartItemId,
+      quantity: newQty
     });
-    
+
     if (errors && errors.length > 0) {
       console.error("GraphQL Cart Update Exception Logged:", JSON.stringify(errors, null, 2));
     }
@@ -97,7 +97,8 @@ export default function CartDrawer() {
   };
 
   const removeItem = async (cartItemId: string) => {
-    // Updated parameter from id to itemId to match schema validation rules
+    if (user?.role === 'ADMIN') return;
+
     const query = `#graphql
       mutation DropCartLineItem($itemId: ID!) {
         removeItemFromCart(itemId: $itemId) {
@@ -105,20 +106,21 @@ export default function CartDrawer() {
         }
       }
     `;
-    
-    const { errors } = await fetchGraphQL(query, { 
-      itemId: cartItemId 
+
+    const { errors } = await fetchGraphQL(query, {
+      itemId: cartItemId
     });
 
     if (errors && errors.length > 0) {
       console.error("GraphQL Cart Line Removal Exception Logged:", JSON.stringify(errors, null, 2));
     }
-    
+
     await fetchCartItems();
     await refreshSession();
   };
 
   const totalCost = items.reduce((sum, item) => sum + item.book.price * item.quantity, 0);
+  const isAdmin = user?.role === 'ADMIN';
 
   return (
     <>
@@ -172,7 +174,10 @@ export default function CartDrawer() {
                     <div className="flex items-center space-x-2 mt-3">
                       <button
                         onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                        className="w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] hover:border-text-primary text-text-muted hover:text-text-primary transition-editorial cursor-pointer bg-transparent outline-none"
+                        disabled={isAdmin}
+                        className={`w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] transition-editorial cursor-pointer bg-transparent outline-none ${
+                          isAdmin ? 'opacity-50 cursor-not-allowed' : 'hover:border-text-primary text-text-muted hover:text-text-primary'
+                        }`}
                         style={{ borderRadius: '0px' }}
                       >
                         -
@@ -180,7 +185,10 @@ export default function CartDrawer() {
                       <span className="font-mono text-[0.8rem] px-2">{item.quantity}</span>
                       <button
                         onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                        className="w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] hover:border-text-primary text-text-muted hover:text-text-primary transition-editorial cursor-pointer bg-transparent outline-none"
+                        disabled={isAdmin}
+                        className={`w-6 h-6 border border-border-subtle flex items-center justify-center font-mono text-[0.75rem] transition-editorial cursor-pointer bg-transparent outline-none ${
+                          isAdmin ? 'opacity-50 cursor-not-allowed' : 'hover:border-text-primary text-text-muted hover:text-text-primary'
+                        }`}
                         style={{ borderRadius: '0px' }}
                       >
                         +
@@ -194,9 +202,12 @@ export default function CartDrawer() {
                     </span>
                     <button
                       onClick={() => removeItem(item.id)}
-                      className="font-mono text-[0.7rem] text-accent-cta hover:underline block ml-auto cursor-pointer bg-transparent border-none outline-none p-0"
+                      disabled={isAdmin}
+                      className={`font-mono text-[0.7rem] block ml-auto cursor-pointer bg-transparent border-none outline-none p-0 ${
+                        isAdmin ? 'text-text-muted cursor-not-allowed' : 'text-accent-cta hover:underline'
+                      }`}
                     >
-                      remove
+                      {isAdmin ? 'disabled' : 'remove'}
                     </button>
                   </div>
                 </div>
@@ -212,14 +223,20 @@ export default function CartDrawer() {
               <span className="font-mono text-[0.85rem] text-text-muted">subtotal row ledger:</span>
               <span className="font-mono text-[1rem] font-medium text-text-primary">${totalCost.toFixed(2)}</span>
             </div>
-            <Link
-              href="/checkout"
-              onClick={() => setCartOpen(false)}
-              className="w-full bg-accent-cta text-bg-main font-mono text-[0.85rem] text-center block py-3 tracking-wide transition-editorial hover:bg-text-primary uppercase select-none"
-              style={{ borderRadius: '0px' }}
-            >
-              proceed to checkout ledger
-            </Link>
+            {isAdmin ? (
+              <div className="w-full bg-border-subtle text-text-muted font-mono text-[0.85rem] text-center py-3 tracking-wide uppercase select-none">
+                admin accounts cannot place orders
+              </div>
+            ) : (
+              <Link
+                href="/checkout"
+                onClick={() => setCartOpen(false)}
+                className="w-full bg-accent-cta text-bg-main font-mono text-[0.85rem] text-center block py-3 tracking-wide transition-editorial hover:bg-text-primary uppercase select-none"
+                style={{ borderRadius: '0px' }}
+              >
+                proceed to checkout ledger
+              </Link>
+            )}
           </div>
         )}
       </div>

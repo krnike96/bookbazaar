@@ -3,14 +3,19 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useApp } from '../lib/AppContext';
 
 export default function Header() {
   const { user, logout, cartCount, setCartOpen, searchFilter, setSearchFilter } = useApp();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const pathname = usePathname(); // Get current route
 
   const toggleMenu = () => setIsMobileMenuOpen((prev) => !prev);
   const closeMenu = () => setIsMobileMenuOpen(false);
+
+  // Determine if user is admin
+  const isAdmin = user?.role === 'ADMIN';
 
   return (
     <>
@@ -25,7 +30,7 @@ export default function Header() {
         {/* Center: Desktop Navigation */}
         <nav className="hidden lg:flex items-center space-x-6 xl:space-x-8">
           <Link href="/" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
-            books
+            home
           </Link>
           <Link href="/about" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
             about
@@ -40,30 +45,35 @@ export default function Header() {
               </Link>
             </>
           )}
-          <button
-            onClick={() => setCartOpen(true)}
-            className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial flex items-center space-x-1"
-          >
-            <span>cart</span>
-            <span className="text-text-muted">({cartCount})</span>
-          </button>
+          {/* Cart button – hidden for admin */}
+          {!isAdmin && (
+            <button
+              onClick={() => setCartOpen(true)}
+              className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial flex items-center space-x-1"
+            >
+              <span>cart</span>
+              <span className="text-text-muted">({cartCount})</span>
+            </button>
+          )}
         </nav>
 
         {/* Right: Search, Auth, Hamburger */}
         <div className="flex items-center space-x-3 sm:space-x-4 lg:space-x-6">
-          {/* Search */}
-          <div className="flex items-center space-x-2 border-b border-transparent focus-within:border-text-primary transition-editorial py-0.5">
-            <svg className="w-3.5 h-3.5 text-text-muted" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-              <path strokeLinecap="square" strokeLinejoin="miter" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <input
-              type="text"
-              placeholder="search catalog..."
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              className="bg-transparent font-mono text-[0.85rem] text-text-primary placeholder:text-text-muted w-20 sm:w-28 md:w-36 lg:w-40 transition-all duration-150 outline-none"
-            />
-          </div>
+          {/* Search – only visible on home page */}
+          {pathname === '/' && (
+            <div className="flex items-center space-x-2 border-b border-transparent focus-within:border-text-primary transition-editorial py-0.5">
+              <svg className="w-3.5 h-3.5 text-text-muted" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <path strokeLinecap="square" strokeLinejoin="miter" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                type="text"
+                placeholder="search catalog..."
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+                className="bg-transparent font-mono text-[0.85rem] text-text-primary placeholder:text-text-muted w-20 sm:w-28 md:w-36 lg:w-40 transition-all duration-150 outline-none"
+              />
+            </div>
+          )}
 
           {/* Auth (desktop) */}
           <div className="hidden sm:block font-mono text-[0.85rem] select-none">
@@ -150,15 +160,18 @@ export default function Header() {
                 </Link>
               </>
             )}
-            <button
-              onClick={() => {
-                setCartOpen(true);
-                closeMenu();
-              }}
-              className="font-mono text-text-primary hover:text-accent-cta transition-editorial text-left"
-            >
-              cart ({cartCount})
-            </button>
+            {/* Cart link – hidden for admin */}
+            {!isAdmin && (
+              <button
+                onClick={() => {
+                  setCartOpen(true);
+                  closeMenu();
+                }}
+                className="font-mono text-text-primary hover:text-accent-cta transition-editorial text-left"
+              >
+                cart ({cartCount})
+              </button>
+            )}
             <hr className="border-border-subtle" />
             {user ? (
               <div className="flex flex-col space-y-4">

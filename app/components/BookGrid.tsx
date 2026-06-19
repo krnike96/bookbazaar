@@ -114,6 +114,11 @@ export default function BookGrid() {
   }, [fetchCatalogBooks]);
 
   const handleAddToCart = async (bookId: string) => {
+    // Prevent admin from adding to cart
+    if (user?.role === 'ADMIN') {
+      return; // silently ignore, but button is disabled anyway
+    }
+
     if (!user) {
       setAuthErrorBookId(bookId);
       setTimeout(() => {
@@ -290,9 +295,12 @@ export default function BookGrid() {
 
                 <button
                   onClick={() => handleAddToCart(book.id)}
-                  disabled={book.stock <= 0}
+                  disabled={
+                    book.stock <= 0 ||
+                    user?.role === 'ADMIN' // Admin cannot add to cart
+                  }
                   className={`font-mono text-[0.6rem] sm:text-[0.75rem] uppercase tracking-wider py-1 px-2 sm:py-1.5 sm:px-3 transition-editorial cursor-pointer select-none border z-20 ${
-                    book.stock <= 0
+                    book.stock <= 0 || user?.role === 'ADMIN'
                       ? 'border-border-subtle text-text-muted cursor-not-allowed'
                       : authErrorBookId === book.id
                       ? 'bg-accent-cta text-white border-accent-cta text-[0.6rem] sm:text-[0.65rem]'
@@ -302,7 +310,13 @@ export default function BookGrid() {
                   }`}
                   style={{ borderRadius: '0px' }}
                 >
-                  {authErrorBookId === book.id ? 'login //' : addingBookId === book.id ? 'adding...' : 'add'}
+                  {user?.role === 'ADMIN'
+                    ? 'admin'
+                    : authErrorBookId === book.id
+                    ? 'login //'
+                    : addingBookId === book.id
+                    ? 'adding...'
+                    : 'add'}
                 </button>
               </div>
             </div>

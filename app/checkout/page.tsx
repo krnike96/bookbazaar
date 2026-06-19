@@ -97,8 +97,15 @@ const CREATE_ADDRESS = `#graphql
 `;
 
 export default function CheckoutPage() {
-  const { user, refreshSession } = useApp();
+  const { user, refreshSession, loading: authLoading } = useApp();
   const router = useRouter();
+
+  // Redirect admin users away from checkout
+  useEffect(() => {
+    if (!authLoading && user?.role === 'ADMIN') {
+      router.push('/');
+    }
+  }, [user, authLoading, router]);
 
   const [items, setItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -465,12 +472,17 @@ export default function CheckoutPage() {
   };
 
   // --- Loading state ---
-  if (loading) {
+  if (loading || authLoading) {
     return (
       <div className="min-h-screen bg-bg-main flex items-center justify-center font-mono text-[0.85rem] text-text-muted">
         compiling invoice settlement matrices...
       </div>
     );
+  }
+
+  // If admin, we already redirected, but guard to prevent rendering
+  if (user?.role === 'ADMIN') {
+    return null; // should not happen due to redirect
   }
 
   const isSubmitDisabled =

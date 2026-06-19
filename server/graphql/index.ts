@@ -109,7 +109,7 @@ export const typeDefs = `#graphql
   type Order {
     id: ID!
     userId: ID!
-    user: User!                # <-- added
+    user: User!
     totalAmount: Float!
     status: OrderStatus!
     items: [OrderItem!]!
@@ -187,62 +187,39 @@ export const typeDefs = `#graphql
     razorpayOrderId: String!
   }
 
-  # DateTime scalar (since GraphQL doesn't have it built-in)
   scalar DateTime
 
   type Query {
     healthCheck: String!
     me: User
-
-    # Catalog Queries
     books(filters: BookFiltersInput): [Book!]!
     book(id: ID!): Book!
     categories: [Category!]!
-
-    # Cart Queries
     getCart: Cart!
-
-    # Order Queries
     getUserOrders: [Order!]!
-
-    # Address Queries
     addresses: [Address!]!
     address(id: ID!): Address
-
-    # Admin Queries
-    orders(status: OrderStatus): [Order!]!   # <-- added
+    orders(status: OrderStatus): [Order!]!
   }
 
   type Mutation {
     signup(input: SignupInput!): AuthResponse!
     login(input: LoginInput!): AuthResponse!
-
-    # User Mutations
     updateUserPhone(phone: String!): User!
-
-    # Cart Mutations
     addItemToCart(bookId: ID!, quantity: Int!): Cart!
     updateCartItemQuantity(itemId: ID!, quantity: Int!): Cart!
     removeItemFromCart(itemId: ID!): Cart!
     clearCart: Cart!
-
-    # Order Mutations
     createOrder(address: String!, city: String!, postalCode: String!, phone: String!): CheckoutResponse!
     verifyPayment(orderId: ID!, razorpayPaymentId: String!, razorpaySignature: String!): Order!
-
-    # Admin Book Mutations
     createBook(input: BookCreateInput!): Book!
     updateBook(id: ID!, input: BookUpdateInput!): Book!
     deleteBook(id: ID!): Book!
-
-    # Address Mutations
     createAddress(input: AddressInput!): Address!
     updateAddress(id: ID!, input: UpdateAddressInput!): Address!
     deleteAddress(id: ID!): Address!
     setDefaultAddress(id: ID!): Address!
-
-    # Admin Order Mutations
-    updateOrderStatus(id: ID!, status: OrderStatus!): Order!   # <-- added
+    updateOrderStatus(id: ID!, status: OrderStatus!): Order!
   }
 `;
 
@@ -316,18 +293,15 @@ export const resolvers = {
       return context.services.auth.login(input);
     },
 
-    // --- User Mutations ---
     updateUserPhone: async (
       _parent: unknown,
       { phone }: { phone: string },
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication required.');
-
       if (!/^\d{10}$/.test(phone)) {
         throw new Error('Phone number must be exactly 10 digits.');
       }
-
       return prisma.user.update({
         where: { id: context.userId },
         data: { phone },
@@ -342,12 +316,16 @@ export const resolvers = {
       });
     },
 
+    // --- Cart Mutations with Admin Block ---
     addItemToCart: async (
       _parent: unknown,
       { bookId, quantity }: { bookId: string; quantity: number },
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication is required to modify your cart.');
+      if (context.userRole === 'ADMIN') {
+        throw new Error('Admin accounts cannot add items to cart.');
+      }
       return context.services.cart.addItem(context.userId, bookId, quantity);
     },
 
@@ -357,6 +335,9 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication is required to modify item quantities.');
+      if (context.userRole === 'ADMIN') {
+        throw new Error('Admin accounts cannot modify cart quantities.');
+      }
       return context.services.cart.updateQuantity(context.userId, itemId, quantity);
     },
 
@@ -366,16 +347,26 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication is required to drop items.');
+      if (context.userRole === 'ADMIN') {
+        throw new Error('Admin accounts cannot remove items from cart.');
+      }
       return context.services.cart.removeItem(context.userId, itemId);
     },
 
     clearCart: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication is required to clear your cart.');
+      if (context.userRole === 'ADMIN') {
+        throw new Error('Admin accounts cannot clear cart.');
+      }
       return context.services.cart.clearCart(context.userId);
     },
 
+    // --- Order Mutations with Admin Block ---
     createOrder: async (_parent: unknown, args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication is required to execute checkout.');
+      if (context.userRole === 'ADMIN') {
+        throw new Error('Admin accounts cannot place orders.');
+      }
       return context.services.orderPayment.createOrder(context.userId, args);
     },
 
@@ -385,6 +376,9 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication is required to verify payments.');
+      if (context.userRole === 'ADMIN') {
+        throw new Error('Admin accounts cannot verify payments.');
+      }
       return context.services.orderPayment.verifyPayment(context.userId, {
         orderId,
         razorpayPaymentId,
@@ -392,7 +386,7 @@ export const resolvers = {
       });
     },
 
-    // --- Admin Book Mutations ---
+    // --- Admin Book Mutations (already protected) ---
     createBook: async (
       _parent: unknown,
       { input }: { input: BookCreateInput },
@@ -423,7 +417,7 @@ export const resolvers = {
       return context.services.book.delete(id);
     },
 
-    // --- Address Mutations ---
+    // --- Address Mutations (no admin restriction, same for all users) ---
     createAddress: async (
       _parent: unknown,
       { input }: { input: AddressInput },
@@ -460,7 +454,7 @@ export const resolvers = {
       return context.services.address.setDefaultAddress(context.userId, id);
     },
 
-    // --- Admin Order Mutations ---
+    // --- Admin Order Mutation (already protected) ---
     updateOrderStatus: async (
       _parent: unknown,
       { id, status }: { id: string; status: OrderStatus },

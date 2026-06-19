@@ -60,6 +60,9 @@ export default function BookDetailPage() {
   }, [id]);
 
   const handleAppendToBasket = async () => {
+    // Prevent admin from adding
+    if (user?.role === 'ADMIN') return;
+
     if (!user) {
       setAuthError(true);
       setTimeout(() => setAuthError(false), 1500);
@@ -94,6 +97,9 @@ export default function BookDetailPage() {
       </div>
     );
   }
+
+  const isAdmin = user?.role === 'ADMIN';
+  const isDisabled = book.stock <= 0 || isAdmin;
 
   return (
     <div className="min-h-screen bg-bg-main selection:bg-accent-cta selection:text-white">
@@ -163,9 +169,9 @@ export default function BookDetailPage() {
             <div className="pt-6">
               <button
                 onClick={handleAppendToBasket}
-                disabled={book.stock <= 0}
+                disabled={isDisabled}
                 className={`w-full font-mono text-[0.85rem] uppercase tracking-wider py-3 sm:py-4 transition-editorial select-none border block cursor-pointer text-center ${
-                  book.stock <= 0
+                  isDisabled
                     ? 'border-border-subtle text-text-muted cursor-not-allowed bg-transparent'
                     : authError
                     ? 'bg-accent-cta text-white border-accent-cta'
@@ -175,7 +181,13 @@ export default function BookDetailPage() {
                 }`}
                 style={{ borderRadius: '0px' }}
               >
-                {authError ? 'login required //' : adding ? 'adding...' : 'append to collection bucket'}
+                {isAdmin
+                  ? 'admin – no purchasing'
+                  : authError
+                  ? 'login required //'
+                  : adding
+                  ? 'adding...'
+                  : 'append to collection bucket'}
               </button>
             </div>
           </div>
