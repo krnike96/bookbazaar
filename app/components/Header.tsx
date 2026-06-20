@@ -9,12 +9,11 @@ import { useApp } from '../lib/AppContext';
 export default function Header() {
   const { user, logout, cartCount, setCartOpen, searchFilter, setSearchFilter } = useApp();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const pathname = usePathname(); // Get current route
+  const pathname = usePathname();
 
   const toggleMenu = () => setIsMobileMenuOpen((prev) => !prev);
   const closeMenu = () => setIsMobileMenuOpen(false);
 
-  // Determine if user is admin
   const isAdmin = user?.role === 'ADMIN';
 
   return (
@@ -35,7 +34,7 @@ export default function Header() {
           <Link href="/about" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
             about
           </Link>
-          {user && user.role === 'ADMIN' && (
+          {isAdmin && (
             <>
               <Link href="/admin/books" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
                 books
@@ -43,9 +42,14 @@ export default function Header() {
               <Link href="/admin/orders" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
                 orders
               </Link>
+              <Link href="/admin/users" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+                users
+              </Link>
+              <Link href="/admin/categories" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+                categories
+              </Link>
             </>
           )}
-          {/* Cart button – hidden for admin */}
           {!isAdmin && (
             <button
               onClick={() => setCartOpen(true)}
@@ -150,7 +154,7 @@ export default function Header() {
                 profile
               </Link>
             )}
-            {user && user.role === 'ADMIN' && (
+            {isAdmin && (
               <>
                 <Link href="/admin/books" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                   admin books
@@ -158,9 +162,14 @@ export default function Header() {
                 <Link href="/admin/orders" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                   admin orders
                 </Link>
+                <Link href="/admin/users" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                  admin users
+                </Link>
+                <Link href="/admin/categories" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                  admin categories
+                </Link>
               </>
             )}
-            {/* Cart link – hidden for admin */}
             {!isAdmin && (
               <button
                 onClick={() => {

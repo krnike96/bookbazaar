@@ -35,6 +35,11 @@ export const typeDefs = `#graphql
     CREATED_DESC
   }
 
+  type UserCount {
+    orders: Int!
+    addresses: Int!
+  }
+
   type User {
     id: ID!
     name: String!
@@ -42,12 +47,17 @@ export const typeDefs = `#graphql
     role: Role!
     phone: String
     addresses: [Address!]!
+    createdAt: DateTime!
+    updatedAt: DateTime!
+    _count: UserCount!
   }
 
   type Category {
     id: ID!
     name: String!
     description: String
+    createdAt: DateTime!
+    updatedAt: DateTime!
   }
 
   type Book {
@@ -199,7 +209,9 @@ export const typeDefs = `#graphql
     getUserOrders: [Order!]!
     addresses: [Address!]!
     address(id: ID!): Address
+    # Admin queries
     orders(status: OrderStatus): [Order!]!
+    users: [User!]!            # <-- NEW
   }
 
   type Mutation {
@@ -220,6 +232,12 @@ export const typeDefs = `#graphql
     deleteAddress(id: ID!): Address!
     setDefaultAddress(id: ID!): Address!
     updateOrderStatus(id: ID!, status: OrderStatus!): Order!
+    # Admin user & category mutations
+    updateUserRole(id: ID!, role: Role!): User!   # <-- NEW
+    deleteUser(id: ID!): User!                    # <-- NEW
+    createCategory(name: String!, description: String): Category!  # <-- NEW
+    updateCategory(id: ID!, name: String, description: String): Category! # <-- NEW
+    deleteCategory(id: ID!): Category!           # <-- NEW
   }
 `;
 
@@ -241,6 +259,8 @@ export const resolvers = {
           role: true,
           phone: true,
           addresses: true,
+          createdAt: true,
+          updatedAt: true,
         },
       });
     },
@@ -277,10 +297,17 @@ export const resolvers = {
       return context.services.address.getAddressById(id);
     },
 
+    // Admin queries
     orders: async (_parent: unknown, { status }: { status?: OrderStatus }, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication required.');
       if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
       return context.services.orderPayment.getAllOrders(status);
+    },
+
+    users: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return context.services.auth.getAllUsers();  // <-- will be implemented in AuthService
     },
   },
 
@@ -312,20 +339,20 @@ export const resolvers = {
           role: true,
           phone: true,
           addresses: true,
+          createdAt: true,
+          updatedAt: true,
         },
       });
     },
 
-    // --- Cart Mutations with Admin Block ---
+    // --- Cart Mutations (admin block) ---
     addItemToCart: async (
       _parent: unknown,
       { bookId, quantity }: { bookId: string; quantity: number },
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication is required to modify your cart.');
-      if (context.userRole === 'ADMIN') {
-        throw new Error('Admin accounts cannot add items to cart.');
-      }
+      if (context.userRole === 'ADMIN') throw new Error('Admin accounts cannot add items to cart.');
       return context.services.cart.addItem(context.userId, bookId, quantity);
     },
 
@@ -335,9 +362,7 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication is required to modify item quantities.');
-      if (context.userRole === 'ADMIN') {
-        throw new Error('Admin accounts cannot modify cart quantities.');
-      }
+      if (context.userRole === 'ADMIN') throw new Error('Admin accounts cannot modify cart quantities.');
       return context.services.cart.updateQuantity(context.userId, itemId, quantity);
     },
 
@@ -347,26 +372,20 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication is required to drop items.');
-      if (context.userRole === 'ADMIN') {
-        throw new Error('Admin accounts cannot remove items from cart.');
-      }
+      if (context.userRole === 'ADMIN') throw new Error('Admin accounts cannot remove items from cart.');
       return context.services.cart.removeItem(context.userId, itemId);
     },
 
     clearCart: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication is required to clear your cart.');
-      if (context.userRole === 'ADMIN') {
-        throw new Error('Admin accounts cannot clear cart.');
-      }
+      if (context.userRole === 'ADMIN') throw new Error('Admin accounts cannot clear cart.');
       return context.services.cart.clearCart(context.userId);
     },
 
-    // --- Order Mutations with Admin Block ---
+    // --- Order Mutations (admin block) ---
     createOrder: async (_parent: unknown, args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication is required to execute checkout.');
-      if (context.userRole === 'ADMIN') {
-        throw new Error('Admin accounts cannot place orders.');
-      }
+      if (context.userRole === 'ADMIN') throw new Error('Admin accounts cannot place orders.');
       return context.services.orderPayment.createOrder(context.userId, args);
     },
 
@@ -376,9 +395,7 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication is required to verify payments.');
-      if (context.userRole === 'ADMIN') {
-        throw new Error('Admin accounts cannot verify payments.');
-      }
+      if (context.userRole === 'ADMIN') throw new Error('Admin accounts cannot verify payments.');
       return context.services.orderPayment.verifyPayment(context.userId, {
         orderId,
         razorpayPaymentId,
@@ -417,7 +434,7 @@ export const resolvers = {
       return context.services.book.delete(id);
     },
 
-    // --- Address Mutations (no admin restriction, same for all users) ---
+    // --- Address Mutations (no admin restriction) ---
     createAddress: async (
       _parent: unknown,
       { input }: { input: AddressInput },
@@ -454,7 +471,7 @@ export const resolvers = {
       return context.services.address.setDefaultAddress(context.userId, id);
     },
 
-    // --- Admin Order Mutation (already protected) ---
+    // --- Admin Order Mutation ---
     updateOrderStatus: async (
       _parent: unknown,
       { id, status }: { id: string; status: OrderStatus },
@@ -463,6 +480,58 @@ export const resolvers = {
       if (!context.userId) throw new Error('Authentication required.');
       if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
       return context.services.orderPayment.updateOrderStatus(id, status);
+    },
+
+    // --- Admin User Mutations ---
+    updateUserRole: async (
+      _parent: unknown,
+      { id, role }: { id: string; role: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return context.services.auth.updateUserRole(id, role);
+    },
+
+    deleteUser: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return context.services.auth.deleteUser(id);
+    },
+
+    // --- Admin Category Mutations ---
+    createCategory: async (
+      _parent: unknown,
+      { name, description }: { name: string; description?: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return (context.services.book as BookService).createCategory(name, description);
+    },
+
+    updateCategory: async (
+      _parent: unknown,
+      { id, name, description }: { id: string; name?: string; description?: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return (context.services.book as BookService).updateCategory(id, name, description);
+    },
+
+    deleteCategory: async (
+      _parent: unknown,
+      { id }: { id: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return (context.services.book as BookService).deleteCategory(id);
     },
   },
 };

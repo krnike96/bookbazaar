@@ -7,7 +7,7 @@ import { Prisma } from '../../generated/prisma/client';
 export interface BookFilters {
   categoryId?: string;
   search?: string;
-  sort?: 'PRICE_ASC' | 'PRICE_DESC' | 'CREATED_DESC'; // default: CREATED_DESC
+  sort?: 'PRICE_ASC' | 'PRICE_DESC' | 'CREATED_DESC';
 }
 
 // Input types for admin book mutations
@@ -39,7 +39,6 @@ export class BookService implements IBookService {
   async findMany(filters: BookFilters = {}): Promise<unknown[]> {
     const { categoryId, search, sort } = filters;
 
-    // Construct the Prisma where clause
     const whereClause: Prisma.BookWhereInput = {};
 
     if (categoryId) {
@@ -54,21 +53,17 @@ export class BookService implements IBookService {
       ];
     }
 
-    // Build the orderBy based on the sort parameter
-    let orderBy: Prisma.BookOrderByWithRelationInput = { createdAt: 'desc' }; // default
+    let orderBy: Prisma.BookOrderByWithRelationInput = { createdAt: 'desc' };
 
     if (sort === 'PRICE_ASC') {
       orderBy = { price: 'asc' };
     } else if (sort === 'PRICE_DESC') {
       orderBy = { price: 'desc' };
     }
-    // else: keep default (CREATED_DESC) – which is the current behaviour
 
     return prisma.book.findMany({
       where: whereClause,
-      include: {
-        category: true, // Eagerly load relation data to prevent N+1
-      },
+      include: { category: true },
       orderBy,
     });
   }
@@ -83,9 +78,7 @@ export class BookService implements IBookService {
 
     const book = await prisma.book.findUnique({
       where: { id },
-      include: {
-        category: true,
-      },
+      include: { category: true },
     });
 
     if (!book) {
@@ -100,13 +93,11 @@ export class BookService implements IBookService {
    */
   async categories(): Promise<unknown[]> {
     return prisma.category.findMany({
-      orderBy: {
-        name: 'asc',
-      },
+      orderBy: { name: 'asc' },
     });
   }
 
-  // ---- Admin CRUD operations ----
+  // ---- Admin CRUD operations for Books ----
 
   /**
    * Creates a new book in the inventory.
@@ -114,22 +105,17 @@ export class BookService implements IBookService {
   async create(input: BookCreateInput): Promise<unknown> {
     const { title, author, description, price, stock, coverImage, categoryId } = input;
 
-    // Validate required fields
     if (!title || !author || !description || price === undefined || stock === undefined || !categoryId) {
       throw new Error('Missing required fields for book creation.');
     }
 
-    // Check if category exists
     const category = await prisma.category.findUnique({ where: { id: categoryId } });
     if (!category) {
       throw new Error(`Category with id '${categoryId}' does not exist.`);
     }
 
-    // Ensure unique title+author combination
     const existing = await prisma.book.findUnique({
-      where: {
-        title_author: { title, author },
-      },
+      where: { title_author: { title, author } },
     });
     if (existing) {
       throw new Error(`A book with title "${title}" and author "${author}" already exists.`);
@@ -157,13 +143,11 @@ export class BookService implements IBookService {
       throw new Error('Book ID is required for update.');
     }
 
-    // Verify book exists
     const existingBook = await prisma.book.findUnique({ where: { id } });
     if (!existingBook) {
       throw new Error(`Book with id '${id}' not found.`);
     }
 
-    // If categoryId is provided, validate it exists
     if (input.categoryId) {
       const category = await prisma.category.findUnique({ where: { id: input.categoryId } });
       if (!category) {
@@ -171,12 +155,9 @@ export class BookService implements IBookService {
       }
     }
 
-    // If title and author are both provided, ensure uniqueness (excluding current book)
     if (input.title && input.author) {
       const conflict = await prisma.book.findUnique({
-        where: {
-          title_author: { title: input.title, author: input.author },
-        },
+        where: { title_author: { title: input.title, author: input.author } },
       });
       if (conflict && conflict.id !== id) {
         throw new Error(`Another book with title "${input.title}" and author "${input.author}" already exists.`);
@@ -206,18 +187,109 @@ export class BookService implements IBookService {
       throw new Error('Book ID is required for deletion.');
     }
 
-    // Verify book exists
     const existingBook = await prisma.book.findUnique({ where: { id } });
     if (!existingBook) {
       throw new Error(`Book with id '${id}' not found.`);
     }
 
-    // Check if book is referenced in any cart or order items (optional, but we'll allow deletion with cascade)
-    // The database has ON DELETE CASCADE for CartItem and RESTRICT for OrderItem (based on schema).
-    // Prisma will throw if deletion violates foreign key constraints.
     return prisma.book.delete({
       where: { id },
       include: { category: true },
+    });
+  }
+
+  // ---- Category Management (Admin) ----
+
+  /**
+   * Creates a new category.
+   * Ensures the category name is unique.
+   */
+  async createCategory(name: string, description?: string): Promise<unknown> {
+    if (!name || name.trim().length === 0) {
+      throw new Error('Category name is required.');
+    }
+
+    const existing = await prisma.category.findUnique({
+      where: { name: name.trim() },
+    });
+    if (existing) {
+      throw new Error(`Category with name "${name}" already exists.`);
+    }
+
+    return prisma.category.create({
+      data: {
+        name: name.trim(),
+        description: description?.trim() || null,
+      },
+    });
+  }
+
+  /**
+   * Updates an existing category by ID.
+   * If name is provided, ensures uniqueness (excluding the current category).
+   */
+  async updateCategory(id: string, name?: string, description?: string): Promise<unknown> {
+    if (!id) {
+      throw new Error('Category ID is required for update.');
+    }
+
+    const existingCategory = await prisma.category.findUnique({ where: { id } });
+    if (!existingCategory) {
+      throw new Error(`Category with id '${id}' not found.`);
+    }
+
+    const updateData: { name?: string; description?: string | null } = {};
+
+    if (name !== undefined) {
+      if (name.trim().length === 0) {
+        throw new Error('Category name cannot be empty.');
+      }
+      // Check uniqueness
+      const conflict = await prisma.category.findUnique({
+        where: { name: name.trim() },
+      });
+      if (conflict && conflict.id !== id) {
+        throw new Error(`Another category with name "${name}" already exists.`);
+      }
+      updateData.name = name.trim();
+    }
+
+    if (description !== undefined) {
+      updateData.description = description.trim() || null;
+    }
+
+    return prisma.category.update({
+      where: { id },
+      data: updateData,
+    });
+  }
+
+  /**
+   * Deletes a category by ID.
+   * Prevents deletion if there are books associated with this category.
+   */
+  async deleteCategory(id: string): Promise<unknown> {
+    if (!id) {
+      throw new Error('Category ID is required for deletion.');
+    }
+
+    const category = await prisma.category.findUnique({
+      where: { id },
+      include: { books: { take: 1 } }, // only check if any book exists
+    });
+
+    if (!category) {
+      throw new Error(`Category with id '${id}' not found.`);
+    }
+
+    if (category.books.length > 0) {
+      throw new Error(
+        `Cannot delete category "${category.name}" because it has associated books. Please reassign or delete the books first.`
+      );
+    }
+
+    return prisma.category.delete({
+      where: { id },
     });
   }
 }

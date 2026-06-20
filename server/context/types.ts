@@ -8,17 +8,25 @@ export interface IAuthService {
   signup(input: unknown): Promise<unknown>;
   login(input: unknown): Promise<unknown>;
   validateToken(token: string): Promise<unknown>;
+  // Admin methods
+  getAllUsers(): Promise<unknown[]>;
+  updateUserRole(id: string, role: string): Promise<unknown>;
+  deleteUser(id: string): Promise<unknown>;
 }
 
 export interface IBookService {
   findMany(filters?: BookFilters): Promise<unknown[]>;
   findOne(id: string): Promise<unknown>;
-  // Admin methods
+  // Admin book methods
   create(input: BookCreateInput): Promise<unknown>;
   update(id: string, input: BookUpdateInput): Promise<unknown>;
   delete(id: string): Promise<unknown>;
   // Additional domain method
   categories(): Promise<unknown[]>;
+  // Admin category methods
+  createCategory(name: string, description?: string): Promise<unknown>;
+  updateCategory(id: string, name?: string, description?: string): Promise<unknown>;
+  deleteCategory(id: string): Promise<unknown>;
 }
 
 export interface ICartService {
