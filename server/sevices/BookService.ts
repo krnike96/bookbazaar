@@ -69,6 +69,56 @@ export class BookService implements IBookService {
   }
 
   /**
+   * Paginated admin books query with total count.
+   */
+  async findManyAdmin(
+    filters: BookFilters = {},
+    skip?: number,
+    take?: number,
+    sortField?: string,
+    sortOrder?: 'asc' | 'desc' | 'ASC' | 'DESC'
+  ): Promise<{ items: unknown[]; total: number }> {
+    const { categoryId, search } = filters;
+
+    const whereClause: Prisma.BookWhereInput = {};
+
+    if (categoryId) {
+      whereClause.categoryId = categoryId;
+    }
+
+    if (search) {
+      whereClause.OR = [
+        { title: { contains: search, mode: 'insensitive' } },
+        { author: { contains: search, mode: 'insensitive' } },
+        { description: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    // Build orderBy – convert sortOrder to lowercase if uppercase
+    let orderBy: Prisma.BookOrderByWithRelationInput = { createdAt: 'desc' };
+    if (sortField) {
+      const allowedFields = ['title', 'author', 'price', 'stock', 'createdAt'];
+      if (allowedFields.includes(sortField)) {
+        const orderDir = sortOrder ? sortOrder.toLowerCase() : 'desc';
+        orderBy = { [sortField]: orderDir } as Prisma.BookOrderByWithRelationInput;
+      }
+    }
+
+    const [items, total] = await Promise.all([
+      prisma.book.findMany({
+        where: whereClause,
+        include: { category: true },
+        orderBy,
+        skip: skip || 0,
+        take: take || 10,
+      }),
+      prisma.book.count({ where: whereClause }),
+    ]);
+
+    return { items, total };
+  }
+
+  /**
    * Locates a single specific book using its unique ID identifier.
    */
   async findOne(id: string): Promise<unknown> {
@@ -244,7 +294,6 @@ export class BookService implements IBookService {
       if (name.trim().length === 0) {
         throw new Error('Category name cannot be empty.');
       }
-      // Check uniqueness
       const conflict = await prisma.category.findUnique({
         where: { name: name.trim() },
       });
@@ -275,7 +324,7 @@ export class BookService implements IBookService {
 
     const category = await prisma.category.findUnique({
       where: { id },
-      include: { books: { take: 1 } }, // only check if any book exists
+      include: { books: { take: 1 } },
     });
 
     if (!category) {

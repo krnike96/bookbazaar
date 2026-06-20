@@ -1,7 +1,7 @@
 // app/admin/books/page.tsx
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../../lib/AppContext';
@@ -22,23 +22,47 @@ interface Book {
   stock: number;
   coverImage: string | null;
   category: Category;
+  createdAt: string;
+}
+
+interface AdminBooksResponse {
+  adminBooks: {
+    items: Book[];
+    totalCount: number;
+  };
 }
 
 // --- Queries & Mutations ---
-const GET_BOOKS_QUERY = `#graphql
-  query GetAdminBooks {
-    books {
-      id
-      title
-      author
-      description
-      price
-      stock
-      coverImage
-      category {
+const GET_ADMIN_BOOKS = `#graphql
+  query GetAdminBooks(
+    $filters: BookFiltersInput
+    $skip: Int
+    $take: Int
+    $sortField: String
+    $sortOrder: SortOrder
+  ) {
+    adminBooks(
+      filters: $filters
+      skip: $skip
+      take: $take
+      sortField: $sortField
+      sortOrder: $sortOrder
+    ) {
+      items {
         id
-        name
+        title
+        author
+        description
+        price
+        stock
+        coverImage
+        createdAt
+        category {
+          id
+          name
+        }
       }
+      totalCount
     }
   }
 `;
@@ -96,17 +120,25 @@ const DELETE_BOOK_MUTATION = `#graphql
   }
 `;
 
+const DEFAULT_PAGE_SIZE = 10;
+
 export default function AdminBooksPage() {
   const { user, loading: authLoading } = useApp();
   const router = useRouter();
 
-  // State for books and categories
   const [books, setBooks] = useState<Book[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Form state (for create/edit)
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [sortField, setSortField] = useState<string>('createdAt');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+
+  const [filterCategoryId, setFilterCategoryId] = useState('');
+
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
   const [formData, setFormData] = useState({
@@ -133,33 +165,49 @@ export default function AdminBooksPage() {
   }, [user, authLoading, router]);
 
   // --- Data fetching ---
-  const fetchAllData = async () => {
+  const fetchBooks = useCallback(async () => {
     setLoading(true);
     setError(null);
 
-    const [booksRes, catsRes] = await Promise.all([
-      fetchGraphQL<{ books: Book[] }>(GET_BOOKS_QUERY),
-      fetchGraphQL<{ categories: Category[] }>(GET_CATEGORIES_QUERY),
-    ]);
+    const filters: any = {};
+    if (filterCategoryId) filters.categoryId = filterCategoryId;
 
-    if (booksRes.errors) {
-      setError(booksRes.errors[0].message);
-    } else if (booksRes.data) {
-      setBooks(booksRes.data.books);
+    const variables = {
+      filters,
+      skip: page * pageSize,
+      take: pageSize,
+      sortField,
+      sortOrder: sortOrder.toUpperCase(), // convert to uppercase for GraphQL enum
+    };
+
+    const { data, errors } = await fetchGraphQL<AdminBooksResponse>(GET_ADMIN_BOOKS, variables);
+    if (errors) {
+      setError(errors[0].message);
+    } else if (data) {
+      setBooks(data.adminBooks.items);
+      setTotalCount(data.adminBooks.totalCount);
     }
-
-    if (catsRes.errors) {
-      setError(catsRes.errors[0].message);
-    } else if (catsRes.data) {
-      setCategories(catsRes.data.categories);
-    }
-
     setLoading(false);
-  };
+  }, [page, pageSize, sortField, sortOrder, filterCategoryId]);
+
+  const fetchCategories = useCallback(async () => {
+    const { data, errors } = await fetchGraphQL<{ categories: Category[] }>(GET_CATEGORIES_QUERY);
+    if (!errors && data) {
+      setCategories(data.categories);
+    }
+  }, []);
 
   useEffect(() => {
-    fetchAllData();
-  }, []);
+    if (user && user.role === 'ADMIN') {
+      fetchCategories();
+    }
+  }, [user, fetchCategories]);
+
+  useEffect(() => {
+    if (user && user.role === 'ADMIN') {
+      fetchBooks();
+    }
+  }, [user, fetchBooks]);
 
   // --- Form handlers ---
   const resetForm = () => {
@@ -211,7 +259,6 @@ export default function AdminBooksPage() {
 
     const { title, author, description, price, stock, coverImage, categoryId } = formData;
 
-    // Validate
     if (!title || !author || !description || !price || !stock || !categoryId) {
       setFormError('All fields except cover image are required.');
       setSubmitting(false);
@@ -259,9 +306,8 @@ export default function AdminBooksPage() {
     if (errors) {
       setFormError(errors[0].message);
     } else if (data) {
-      // Success: close form and refresh list
       resetForm();
-      await fetchAllData();
+      await fetchBooks();
     } else {
       setFormError('An unknown error occurred.');
     }
@@ -278,8 +324,30 @@ export default function AdminBooksPage() {
     if (errors) {
       alert(`Delete failed: ${errors[0].message}`);
     } else {
-      await fetchAllData();
+      await fetchBooks();
     }
+  };
+
+  // --- Pagination controls ---
+  const totalPages = Math.ceil(totalCount / pageSize);
+  const canPrevious = page > 0;
+  const canNext = page < totalPages - 1;
+
+  const goToPage = (newPage: number) => {
+    if (newPage >= 0 && newPage < totalPages) {
+      setPage(newPage);
+    }
+  };
+
+  // --- Sorting handler ---
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortOrder('asc');
+    }
+    setPage(0);
   };
 
   // --- Loading & auth ---
@@ -292,7 +360,7 @@ export default function AdminBooksPage() {
   }
 
   if (!user || user.role !== 'ADMIN') {
-    return null; // Will redirect via useEffect
+    return null;
   }
 
   return (
@@ -327,6 +395,34 @@ export default function AdminBooksPage() {
           </button>
         </div>
 
+        {/* Filter bar */}
+        <div className="mb-6 flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <label className="font-mono text-[0.75rem] text-text-muted uppercase">category</label>
+            <select
+              value={filterCategoryId}
+              onChange={(e) => {
+                setFilterCategoryId(e.target.value);
+                setPage(0);
+              }}
+              className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.85rem] px-3 py-1.5 outline-none"
+              style={{ borderRadius: '0px' }}
+            >
+              <option value="">all</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name.toLowerCase()}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-2 ml-auto">
+            <span className="font-mono text-[0.75rem] text-text-muted">
+              total: {totalCount}
+            </span>
+          </div>
+        </div>
+
         {/* Error display */}
         {error && (
           <div className="mb-8 p-4 border border-accent-cta bg-accent-cta/5 text-accent-cta font-mono text-[0.85rem]">
@@ -334,7 +430,7 @@ export default function AdminBooksPage() {
           </div>
         )}
 
-        {/* Book list */}
+        {/* Book table */}
         {books.length === 0 ? (
           <div className="py-16 text-center border border-dashed border-border-subtle">
             <p className="font-serif text-[1rem] text-text-muted italic">
@@ -346,12 +442,37 @@ export default function AdminBooksPage() {
             <table className="w-full text-left font-mono text-[0.85rem]">
               <thead className="bg-border-subtle text-text-muted uppercase text-[0.7rem] tracking-wider">
                 <tr>
-                  <th className="px-4 py-3 font-normal">id</th>
-                  <th className="px-4 py-3 font-normal">title</th>
-                  <th className="px-4 py-3 font-normal">author</th>
-                  <th className="px-4 py-3 font-normal">price</th>
-                  <th className="px-4 py-3 font-normal">stock</th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('title')}
+                  >
+                    title {sortField === 'title' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('author')}
+                  >
+                    author {sortField === 'author' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('price')}
+                  >
+                    price {sortField === 'price' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('stock')}
+                  >
+                    stock {sortField === 'stock' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
                   <th className="px-4 py-3 font-normal">category</th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('createdAt')}
+                  >
+                    created {sortField === 'createdAt' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
                   <th className="px-4 py-3 font-normal text-right">actions</th>
                 </tr>
               </thead>
@@ -361,13 +482,15 @@ export default function AdminBooksPage() {
                     key={book.id}
                     className={`border-b border-border-subtle ${idx % 2 === 0 ? 'bg-bg-main' : 'bg-[#f8f6f2]'}`}
                   >
-                    <td className="px-4 py-3 text-text-muted text-[0.7rem]">{book.id.slice(0, 8)}</td>
                     <td className="px-4 py-3 font-serif font-medium">{book.title}</td>
                     <td className="px-4 py-3 text-text-muted">{book.author.toLowerCase()}</td>
                     <td className="px-4 py-3">${book.price.toFixed(2)}</td>
                     <td className="px-4 py-3">{book.stock}</td>
                     <td className="px-4 py-3 text-text-muted text-[0.7rem] uppercase">
                       {book.category.name.toLowerCase()}
+                    </td>
+                    <td className="px-4 py-3 text-text-muted text-[0.75rem]">
+                      {new Date(book.createdAt).toLocaleDateString()}
                     </td>
                     <td className="px-4 py-3 text-right space-x-3 whitespace-nowrap">
                       <button
@@ -387,6 +510,55 @@ export default function AdminBooksPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination controls */}
+        {totalCount > 0 && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 font-mono text-[0.85rem]">
+            <div>
+              <span className="text-text-muted">
+                showing {page * pageSize + 1} – {Math.min((page + 1) * pageSize, totalCount)} of {totalCount}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => goToPage(page - 1)}
+                disabled={!canPrevious}
+                className={`px-3 py-1 border transition-editorial ${canPrevious ? 'border-text-primary hover:bg-text-primary hover:text-bg-main' : 'border-border-subtle text-text-muted cursor-not-allowed'}`}
+                style={{ borderRadius: '0px' }}
+              >
+                previous
+              </button>
+              <span className="px-2">
+                {page + 1} / {totalPages}
+              </span>
+              <button
+                onClick={() => goToPage(page + 1)}
+                disabled={!canNext}
+                className={`px-3 py-1 border transition-editorial ${canNext ? 'border-text-primary hover:bg-text-primary hover:text-bg-main' : 'border-border-subtle text-text-muted cursor-not-allowed'}`}
+                style={{ borderRadius: '0px' }}
+              >
+                next
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-text-muted text-[0.75rem]">per page</label>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(0);
+                }}
+                className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.85rem] px-2 py-1 outline-none"
+                style={{ borderRadius: '0px' }}
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
           </div>
         )}
 

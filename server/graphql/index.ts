@@ -35,6 +35,11 @@ export const typeDefs = `#graphql
     CREATED_DESC
   }
 
+  enum SortOrder {
+    ASC
+    DESC
+  }
+
   type UserCount {
     orders: Int!
     addresses: Int!
@@ -197,6 +202,29 @@ export const typeDefs = `#graphql
     razorpayOrderId: String!
   }
 
+  # ----- Admin Paginated Results -----
+  type AdminBooksResult {
+    items: [Book!]!
+    totalCount: Int!
+  }
+
+  type AdminOrdersResult {
+    items: [Order!]!
+    totalCount: Int!
+  }
+
+  type AdminUsersResult {
+    items: [User!]!
+    totalCount: Int!
+  }
+
+  type DashboardStats {
+    totalUsers: Int!
+    totalOrders: Int!
+    totalBooks: Int!
+    totalRevenue: Float!
+  }
+
   scalar DateTime
 
   type Query {
@@ -211,7 +239,29 @@ export const typeDefs = `#graphql
     address(id: ID!): Address
     # Admin queries
     orders(status: OrderStatus): [Order!]!
-    users: [User!]!            # <-- NEW
+    users: [User!]!
+    # New admin paginated queries
+    adminBooks(
+      filters: BookFiltersInput
+      skip: Int
+      take: Int
+      sortField: String
+      sortOrder: SortOrder
+    ): AdminBooksResult!
+    adminOrders(
+      status: OrderStatus
+      skip: Int
+      take: Int
+      sortField: String
+      sortOrder: SortOrder
+    ): AdminOrdersResult!
+    adminUsers(
+      skip: Int
+      take: Int
+      sortField: String
+      sortOrder: SortOrder
+    ): AdminUsersResult!
+    dashboardStats: DashboardStats!
   }
 
   type Mutation {
@@ -233,11 +283,11 @@ export const typeDefs = `#graphql
     setDefaultAddress(id: ID!): Address!
     updateOrderStatus(id: ID!, status: OrderStatus!): Order!
     # Admin user & category mutations
-    updateUserRole(id: ID!, role: Role!): User!   # <-- NEW
-    deleteUser(id: ID!): User!                    # <-- NEW
-    createCategory(name: String!, description: String): Category!  # <-- NEW
-    updateCategory(id: ID!, name: String, description: String): Category! # <-- NEW
-    deleteCategory(id: ID!): Category!           # <-- NEW
+    updateUserRole(id: ID!, role: Role!): User!
+    deleteUser(id: ID!): User!
+    createCategory(name: String!, description: String): Category!
+    updateCategory(id: ID!, name: String, description: String): Category!
+    deleteCategory(id: ID!): Category!
   }
 `;
 
@@ -307,7 +357,56 @@ export const resolvers = {
     users: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication required.');
       if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
-      return context.services.auth.getAllUsers();  // <-- will be implemented in AuthService
+      return context.services.auth.getAllUsers();
+    },
+
+    // ----- New Admin Paginated Queries -----
+    adminBooks: async (
+      _parent: unknown,
+      { filters, skip, take, sortField, sortOrder }: { filters?: BookFilters; skip?: number; take?: number; sortField?: string; sortOrder?: 'asc' | 'desc' },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      const result = await context.services.book.findManyAdmin(filters, skip, take, sortField, sortOrder);
+      return {
+        items: result.items,
+        totalCount: result.total,
+      };
+    },
+
+    adminOrders: async (
+      _parent: unknown,
+      { status, skip, take, sortField, sortOrder }: { status?: OrderStatus; skip?: number; take?: number; sortField?: string; sortOrder?: 'asc' | 'desc' },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      const result = await context.services.orderPayment.getAllOrdersAdmin(status, skip, take, sortField, sortOrder);
+      return {
+        items: result.items,
+        totalCount: result.total,
+      };
+    },
+
+    adminUsers: async (
+      _parent: unknown,
+      { skip, take, sortField, sortOrder }: { skip?: number; take?: number; sortField?: string; sortOrder?: 'asc' | 'desc' },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      const result = await context.services.auth.getAllUsersAdmin(skip, take, sortField, sortOrder);
+      return {
+        items: result.items,
+        totalCount: result.total,
+      };
+    },
+
+    dashboardStats: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return context.services.orderPayment.getDashboardStats();
     },
   },
 
@@ -403,7 +502,7 @@ export const resolvers = {
       });
     },
 
-    // --- Admin Book Mutations (already protected) ---
+    // --- Admin Book Mutations ---
     createBook: async (
       _parent: unknown,
       { input }: { input: BookCreateInput },
@@ -434,7 +533,7 @@ export const resolvers = {
       return context.services.book.delete(id);
     },
 
-    // --- Address Mutations (no admin restriction) ---
+    // --- Address Mutations ---
     createAddress: async (
       _parent: unknown,
       { input }: { input: AddressInput },

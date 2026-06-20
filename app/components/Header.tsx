@@ -36,6 +36,9 @@ export default function Header() {
           </Link>
           {isAdmin && (
             <>
+              <Link href="/admin" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+                dashboard
+              </Link>
               <Link href="/admin/books" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
                 books
               </Link>
@@ -156,6 +159,9 @@ export default function Header() {
             )}
             {isAdmin && (
               <>
+                <Link href="/admin" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                  dashboard
+                </Link>
                 <Link href="/admin/books" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                   admin books
                 </Link>

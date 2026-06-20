@@ -21,7 +21,7 @@ interface LoginMutationResponse {
 export default function LoginPage() {
   const { user, refreshSession } = useApp();
   const router = useRouter();
-  
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -31,9 +31,14 @@ export default function LoginPage() {
   useEffect(() => {
     let isMounted = true;
     const checkUserStatus = async () => {
-      await Promise.resolve(); // Yield to clear synchronous rendering timeline
+      await Promise.resolve();
       if (isMounted && user) {
-        router.push('/');
+        // Redirect admin users to /admin, others to /
+        if (user.role === 'ADMIN') {
+          router.push('/admin');
+        } else {
+          router.push('/');
+        }
       }
     };
     checkUserStatus();
@@ -74,7 +79,13 @@ export default function LoginPage() {
     } else if (data?.login?.token) {
       localStorage.setItem('bookbazaar_token', data.login.token);
       await refreshSession();
-      router.push('/');
+      // After refreshing session, we'll redirect based on role
+      // The useEffect above will handle the redirect once user is set
+      if (data.login.user.role === 'ADMIN') {
+        router.push('/admin');
+      } else {
+        router.push('/');
+      }
     } else {
       setErrorMsg('invalid ledger authentication handshake returned.');
       setSubmitting(false);

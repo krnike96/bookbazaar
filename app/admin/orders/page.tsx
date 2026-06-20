@@ -1,7 +1,7 @@
 // app/admin/orders/page.tsx
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../../lib/AppContext';
@@ -33,30 +33,52 @@ interface Order {
   items: OrderItem[];
 }
 
+interface AdminOrdersResponse {
+  adminOrders: {
+    items: Order[];
+    totalCount: number;
+  };
+}
+
 // --- Queries & Mutations ---
-const GET_ORDERS_QUERY = `#graphql
-  query GetAdminOrders($status: OrderStatus) {
-    orders(status: $status) {
-      id
-      userId
-      user {
-        id
-        name
-        email
-      }
-      totalAmount
-      status
-      createdAt
+const GET_ADMIN_ORDERS = `#graphql
+  query GetAdminOrders(
+    $status: OrderStatus
+    $skip: Int
+    $take: Int
+    $sortField: String
+    $sortOrder: SortOrder
+  ) {
+    adminOrders(
+      status: $status
+      skip: $skip
+      take: $take
+      sortField: $sortField
+      sortOrder: $sortOrder
+    ) {
       items {
         id
-        quantity
-        price
-        book {
+        userId
+        user {
           id
-          title
-          author
+          name
+          email
+        }
+        totalAmount
+        status
+        createdAt
+        items {
+          id
+          quantity
+          price
+          book {
+            id
+            title
+            author
+          }
         }
       }
+      totalCount
     }
   }
 `;
@@ -80,15 +102,23 @@ const statusColorMap: Record<Order['status'], string> = {
 
 const statusOptions: Order['status'][] = ['PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
 
+const DEFAULT_PAGE_SIZE = 10;
+
 export default function AdminOrdersPage() {
   const { user, loading: authLoading } = useApp();
   const router = useRouter();
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [sortField, setSortField] = useState<string>('createdAt');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
   // RBAC: redirect if not admin
   useEffect(() => {
@@ -102,30 +132,37 @@ export default function AdminOrdersPage() {
   }, [user, authLoading, router]);
 
   // Fetch orders
-  const fetchOrders = async (status?: string) => {
+  const fetchOrders = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const variables = status ? { status } : {};
-    const { data, errors } = await fetchGraphQL<{ orders: Order[] }>(GET_ORDERS_QUERY, variables);
+    const variables: any = {
+      skip: page * pageSize,
+      take: pageSize,
+      sortField,
+      sortOrder: sortOrder.toUpperCase(), // convert to uppercase for GraphQL enum
+    };
+    if (statusFilter) variables.status = statusFilter;
+
+    const { data, errors } = await fetchGraphQL<AdminOrdersResponse>(GET_ADMIN_ORDERS, variables);
     if (errors) {
       setError(errors[0].message);
     } else if (data) {
-      setOrders(data.orders);
+      setOrders(data.adminOrders.items);
+      setTotalCount(data.adminOrders.totalCount);
     }
     setLoading(false);
-  };
+  }, [page, pageSize, sortField, sortOrder, statusFilter]);
 
   useEffect(() => {
     if (user && user.role === 'ADMIN') {
       fetchOrders();
     }
-  }, [user]);
+  }, [user, fetchOrders]);
 
   // Handle status filter change
   const handleFilterChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const val = e.target.value;
-    setStatusFilter(val);
-    fetchOrders(val || undefined);
+    setStatusFilter(e.target.value);
+    setPage(0);
   };
 
   // Handle status update
@@ -135,10 +172,31 @@ export default function AdminOrdersPage() {
     if (errors) {
       alert(`Failed to update status: ${errors[0].message}`);
     } else {
-      // Refresh orders
-      await fetchOrders(statusFilter || undefined);
+      await fetchOrders();
     }
     setUpdatingId(null);
+  };
+
+  // Pagination controls
+  const totalPages = Math.ceil(totalCount / pageSize);
+  const canPrevious = page > 0;
+  const canNext = page < totalPages - 1;
+
+  const goToPage = (newPage: number) => {
+    if (newPage >= 0 && newPage < totalPages) {
+      setPage(newPage);
+    }
+  };
+
+  // Sorting handler
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortOrder('asc');
+    }
+    setPage(0);
   };
 
   // Loading & auth
@@ -151,7 +209,7 @@ export default function AdminOrdersPage() {
   }
 
   if (!user || user.role !== 'ADMIN') {
-    return null; // will redirect
+    return null;
   }
 
   return (
@@ -216,9 +274,24 @@ export default function AdminOrdersPage() {
                 <tr>
                   <th className="px-4 py-3 font-normal">order id</th>
                   <th className="px-4 py-3 font-normal">customer</th>
-                  <th className="px-4 py-3 font-normal">total</th>
-                  <th className="px-4 py-3 font-normal">status</th>
-                  <th className="px-4 py-3 font-normal">date</th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('totalAmount')}
+                  >
+                    total {sortField === 'totalAmount' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('status')}
+                  >
+                    status {sortField === 'status' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('createdAt')}
+                  >
+                    date {sortField === 'createdAt' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
                   <th className="px-4 py-3 font-normal text-right">actions</th>
                 </tr>
               </thead>
@@ -265,6 +338,55 @@ export default function AdminOrdersPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination controls */}
+        {totalCount > 0 && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 font-mono text-[0.85rem]">
+            <div>
+              <span className="text-text-muted">
+                showing {page * pageSize + 1} – {Math.min((page + 1) * pageSize, totalCount)} of {totalCount}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => goToPage(page - 1)}
+                disabled={!canPrevious}
+                className={`px-3 py-1 border transition-editorial ${canPrevious ? 'border-text-primary hover:bg-text-primary hover:text-bg-main' : 'border-border-subtle text-text-muted cursor-not-allowed'}`}
+                style={{ borderRadius: '0px' }}
+              >
+                previous
+              </button>
+              <span className="px-2">
+                {page + 1} / {totalPages}
+              </span>
+              <button
+                onClick={() => goToPage(page + 1)}
+                disabled={!canNext}
+                className={`px-3 py-1 border transition-editorial ${canNext ? 'border-text-primary hover:bg-text-primary hover:text-bg-main' : 'border-border-subtle text-text-muted cursor-not-allowed'}`}
+                style={{ borderRadius: '0px' }}
+              >
+                next
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-text-muted text-[0.75rem]">per page</label>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(0);
+                }}
+                className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.85rem] px-2 py-1 outline-none"
+                style={{ borderRadius: '0px' }}
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
           </div>
         )}
       </main>

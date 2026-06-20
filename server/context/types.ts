@@ -10,6 +10,7 @@ export interface IAuthService {
   validateToken(token: string): Promise<unknown>;
   // Admin methods
   getAllUsers(): Promise<unknown[]>;
+  getAllUsersAdmin(skip?: number, take?: number, sortField?: string, sortOrder?: 'asc' | 'desc'): Promise<{ items: unknown[]; total: number }>;
   updateUserRole(id: string, role: string): Promise<unknown>;
   deleteUser(id: string): Promise<unknown>;
 }
@@ -27,6 +28,8 @@ export interface IBookService {
   createCategory(name: string, description?: string): Promise<unknown>;
   updateCategory(id: string, name?: string, description?: string): Promise<unknown>;
   deleteCategory(id: string): Promise<unknown>;
+  // Paginated admin books
+  findManyAdmin(filters?: BookFilters, skip?: number, take?: number, sortField?: string, sortOrder?: 'asc' | 'desc'): Promise<{ items: unknown[]; total: number }>;
 }
 
 export interface ICartService {
@@ -43,7 +46,10 @@ export interface IOrderPaymentService {
   getUserOrders(userId: string): Promise<unknown[]>;
   // Admin methods
   getAllOrders(status?: OrderStatus): Promise<unknown[]>;
+  getAllOrdersAdmin(status?: OrderStatus, skip?: number, take?: number, sortField?: string, sortOrder?: 'asc' | 'desc'): Promise<{ items: unknown[]; total: number }>;
   updateOrderStatus(orderId: string, status: OrderStatus): Promise<unknown>;
+  // Dashboard stats
+  getDashboardStats(): Promise<{ totalUsers: number; totalOrders: number; totalBooks: number; totalRevenue: number }>;
 }
 
 export interface IAddressService {

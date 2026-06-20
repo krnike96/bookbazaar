@@ -1,7 +1,7 @@
 // app/admin/users/page.tsx
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../../lib/AppContext';
@@ -22,21 +22,41 @@ interface User {
   };
 }
 
+interface AdminUsersResponse {
+  adminUsers: {
+    items: User[];
+    totalCount: number;
+  };
+}
+
 // --- Queries & Mutations ---
-const GET_USERS_QUERY = `#graphql
-  query GetAdminUsers {
-    users {
-      id
-      name
-      email
-      role
-      phone
-      createdAt
-      updatedAt
-      _count {
-        orders
-        addresses
+const GET_ADMIN_USERS = `#graphql
+  query GetAdminUsers(
+    $skip: Int
+    $take: Int
+    $sortField: String
+    $sortOrder: SortOrder
+  ) {
+    adminUsers(
+      skip: $skip
+      take: $take
+      sortField: $sortField
+      sortOrder: $sortOrder
+    ) {
+      items {
+        id
+        name
+        email
+        role
+        phone
+        createdAt
+        updatedAt
+        _count {
+          orders
+          addresses
+        }
       }
+      totalCount
     }
   }
 `;
@@ -66,16 +86,24 @@ const DELETE_USER = `#graphql
   }
 `;
 
+const DEFAULT_PAGE_SIZE = 10;
+
 export default function AdminUsersPage() {
   const { user, loading: authLoading } = useApp();
   const router = useRouter();
 
   const [users, setUsers] = useState<User[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [sortField, setSortField] = useState<string>('createdAt');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
   // --- RBAC: redirect if not admin ---
   useEffect(() => {
@@ -89,27 +117,34 @@ export default function AdminUsersPage() {
   }, [user, authLoading, router]);
 
   // --- Fetch users ---
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
     setLoading(true);
     setError(null);
-    const { data, errors } = await fetchGraphQL<{ users: User[] }>(GET_USERS_QUERY);
+    const variables = {
+      skip: page * pageSize,
+      take: pageSize,
+      sortField,
+      sortOrder: sortOrder.toUpperCase(), // convert to uppercase for GraphQL enum
+    };
+
+    const { data, errors } = await fetchGraphQL<AdminUsersResponse>(GET_ADMIN_USERS, variables);
     if (errors) {
       setError(errors[0].message);
     } else if (data) {
-      setUsers(data.users);
+      setUsers(data.adminUsers.items);
+      setTotalCount(data.adminUsers.totalCount);
     }
     setLoading(false);
-  };
+  }, [page, pageSize, sortField, sortOrder]);
 
   useEffect(() => {
     if (user && user.role === 'ADMIN') {
       fetchUsers();
     }
-  }, [user]);
+  }, [user, fetchUsers]);
 
   // --- Handle role update ---
   const handleRoleUpdate = async (userId: string, newRole: 'USER' | 'ADMIN') => {
-    // Prevent changing your own role
     if (userId === user?.id) {
       setActionError('You cannot change your own role.');
       setTimeout(() => setActionError(null), 3000);
@@ -153,6 +188,28 @@ export default function AdminUsersPage() {
     setDeletingId(null);
   };
 
+  // --- Pagination controls ---
+  const totalPages = Math.ceil(totalCount / pageSize);
+  const canPrevious = page > 0;
+  const canNext = page < totalPages - 1;
+
+  const goToPage = (newPage: number) => {
+    if (newPage >= 0 && newPage < totalPages) {
+      setPage(newPage);
+    }
+  };
+
+  // --- Sorting handler ---
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortOrder('asc');
+    }
+    setPage(0);
+  };
+
   // --- Loading & auth ---
   if (authLoading || loading) {
     return (
@@ -163,7 +220,7 @@ export default function AdminUsersPage() {
   }
 
   if (!user || user.role !== 'ADMIN') {
-    return null; // will redirect
+    return null;
   }
 
   return (
@@ -190,7 +247,7 @@ export default function AdminUsersPage() {
             </p>
           </div>
           <div className="text-right text-[0.75rem] text-text-muted font-mono">
-            total users: {users.length}
+            total users: {totalCount}
           </div>
         </div>
 
@@ -219,12 +276,32 @@ export default function AdminUsersPage() {
               <thead className="bg-border-subtle text-text-muted uppercase text-[0.7rem] tracking-wider">
                 <tr>
                   <th className="px-4 py-3 font-normal">id</th>
-                  <th className="px-4 py-3 font-normal">name</th>
-                  <th className="px-4 py-3 font-normal">email</th>
-                  <th className="px-4 py-3 font-normal">role</th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('name')}
+                  >
+                    name {sortField === 'name' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('email')}
+                  >
+                    email {sortField === 'email' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('role')}
+                  >
+                    role {sortField === 'role' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
                   <th className="px-4 py-3 font-normal">phone</th>
                   <th className="px-4 py-3 font-normal">orders</th>
-                  <th className="px-4 py-3 font-normal">joined</th>
+                  <th
+                    className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
+                    onClick={() => handleSort('createdAt')}
+                  >
+                    joined {sortField === 'createdAt' && (sortOrder === 'asc' ? '↑' : '↓')}
+                  </th>
                   <th className="px-4 py-3 font-normal text-right">actions</th>
                 </tr>
               </thead>
@@ -264,7 +341,6 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {/* Role dropdown - disabled for self and if last admin */}
                           <select
                             value={usr.role}
                             onChange={(e) => handleRoleUpdate(usr.id, e.target.value as 'USER' | 'ADMIN')}
@@ -276,7 +352,6 @@ export default function AdminUsersPage() {
                             <option value="ADMIN">admin</option>
                           </select>
 
-                          {/* Delete button - disabled for self and if last admin */}
                           <button
                             onClick={() => handleDelete(usr.id)}
                             disabled={isDeleting || isSelf || isLastAdmin}
@@ -298,6 +373,55 @@ export default function AdminUsersPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Pagination controls */}
+        {totalCount > 0 && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 font-mono text-[0.85rem]">
+            <div>
+              <span className="text-text-muted">
+                showing {page * pageSize + 1} – {Math.min((page + 1) * pageSize, totalCount)} of {totalCount}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => goToPage(page - 1)}
+                disabled={!canPrevious}
+                className={`px-3 py-1 border transition-editorial ${canPrevious ? 'border-text-primary hover:bg-text-primary hover:text-bg-main' : 'border-border-subtle text-text-muted cursor-not-allowed'}`}
+                style={{ borderRadius: '0px' }}
+              >
+                previous
+              </button>
+              <span className="px-2">
+                {page + 1} / {totalPages}
+              </span>
+              <button
+                onClick={() => goToPage(page + 1)}
+                disabled={!canNext}
+                className={`px-3 py-1 border transition-editorial ${canNext ? 'border-text-primary hover:bg-text-primary hover:text-bg-main' : 'border-border-subtle text-text-muted cursor-not-allowed'}`}
+                style={{ borderRadius: '0px' }}
+              >
+                next
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-text-muted text-[0.75rem]">per page</label>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(0);
+                }}
+                className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.85rem] px-2 py-1 outline-none"
+                style={{ borderRadius: '0px' }}
+              >
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
           </div>
         )}
       </main>
