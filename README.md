@@ -1,36 +1,283 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# **book bazaar //**
 
-## Getting Started
+An independent, anti-shadow typographical ledger — a quiet reading sanctuary and e-commerce space for curated literature, poetry, and archival philosophy. Designed with an intentional print-bound aesthetic, book bazaar prioritizes careful whitespace, high-contrast typography, and zero algorithmic noise.
 
-First, run the dev server:
+## **// table of contents**
 
-```bash
+1. [what & why](#bookmark=id.r8rgqo21n1ci)  
+2. [tech stack](#bookmark=id.d09p8413f4i)  
+3. [system architecture & flow](#bookmark=id.zaa6lfxjvo0q)  
+4. [database schema](#bookmark=id.b2cv4jwhtxug)  
+5. [project directory structure](#bookmark=id.25vuhjjg34xq)  
+6. [core features](#bookmark=id.5e4bi6are74p)  
+7. [setup & installation](#bookmark=id.nq61xg622pvo)  
+8. [environment variables](#bookmark=id.l7ac4desiey0)  
+9. [admin configuration](#bookmark=id.34ugl6bgzu0n)
+
+## **📖 // what & why**
+
+### **what is book bazaar?**
+
+book bazaar is a full-stack, headless-GraphQL-powered e-commerce ecosystem built around a highly curated catalog of literature. Users can create secure ledger accounts, manage saved shipping profiles, build shopping collections in their cart, and checkout securely via Razorpay. It features an austere editorial layout, mimicking the layout of traditional printed catalogs.
+
+### **why was it built?**
+
+* **The Editorial Aesthetic**: Built to prove that web-commerce doesn't need aggressive pop-ups, rounded card shadows, or algorithmic "recommended items". It uses monospace metadata (IBM Plex Mono) and elegant serif body copy (Lora) to make searching books look and feel like browsing physical archives.  
+* **Decoupled Architecture**: Designed around the **Dependency Inversion Principle (DIP)**. The application separates network routing from business operations using structured services decoupled by domain interfaces, running an Apollo Server GraphQL Engine inside Next.js API Routes.
+
+## **🛠️ // tech stack**
+
+* **Frontend**: React 19, Next.js (App Router), TypeScript, Tailwind CSS v4 (configured with native @theme inline variables).  
+* **API Engine**: GraphQL via Apollo Server (@apollo/server & @as-integrations/next).  
+* **Database & ORM**: PostgreSQL database mapped via Prisma ORM with custom client output configurations.  
+* **Payments**: Razorpay Node SDK Integration with end-to-end transaction telemetry verification.  
+* **Authentication**: JWT (JSON Web Tokens) with standard payload validation, secure bcrypt hashing, and Role-Based Access Control (RBAC).  
+* **External Integrations**: Real-time Postal Pincode Directory API (api.postalpincode.in) for dynamic checkout and profile address validation.
+
+## **🏗️ // system architecture & flow**
+
+book bazaar follows clean architectural patterns, cleanly separating representation layers, query orchestration, database entities, and external systems. These diagrams render dynamically on GitHub using native Mermaid.js parsing.
+
+### **1\. Data Flow & System Topology**
+
+Below is the request pipeline tracking client transactions down into DB writes and payment executions.  
+graph TD  
+    Client\[Client Browser\] \--\>|Attaches Bearer JWT| GraphClient\[graphqlClient.ts\]  
+    GraphClient \--\>|Sends GQL Query / Mutation| RouteHandler\[NextJS API Route: /api/graphql\]  
+    RouteHandler \--\>|Token Payload & Services Injection| Context\[context.ts\]  
+    RouteHandler \--\>|Executes Schema Definitions| Apollo\[apolloServer\]  
+      
+    subgraph Resolvers & Services \[Resolvers & Services Layer\]  
+        Context \--\> Resolvers\[Resolvers\]  
+        Resolvers \--\> AuthService\[AuthService\]  
+        Resolvers \--\> BookService\[BookService\]  
+        Resolvers \--\> CartService\[CartService\]  
+        Resolvers \--\> AddressService\[AddressService\]  
+        Resolvers \--\> OrderPaymentService\[OrderPaymentService\]  
+    end
+
+    AuthService \--\> Prisma\[Prisma Client\]  
+    BookService \--\> Prisma  
+    CartService \--\> Prisma  
+    AddressService \--\> Prisma  
+    OrderPaymentService \--\> Prisma  
+      
+    Prisma \--\> DB\[(PostgreSQL Database)\]  
+      
+    OrderPaymentService \--\> Razorpay\[Razorpay Gateway API\]  
+    AddressService \--\> PostalAPI\[Postal PIN Directory API\]
+
+### **2\. Secure Checkout & Payment Pipeline**
+
+The Razorpay transaction pipeline guarantees consistency between cart checkout operations, currency processing, inventory security, and database transactions:  
+![][image1]sequenceDiagram  
+    autonumber  
+    actor User as User / Client  
+    participant Server as Bazaar Server  
+    participant Razorpay as Razorpay Checkout API
+
+    User-\>\>Server: createOrder(checkoutDetails)  
+    critical Create Razorpay Order  
+        Server-\>\>Razorpay: Initiate Order (amount in paisa/cents)  
+        Razorpay--\>\>Server: Return Order Receipt & ID  
+    end  
+    Server--\>\>User: Return Order Info  
+    User-\>\>User: Render Razorpay Payment Portal  
+    User-\>\>Razorpay: Submit Payment Details  
+    Razorpay--\>\>User: Return Payment Signature (razorpay\_payment\_id, etc.)  
+    User-\>\>Server: verifyPayment(signatureDetails)  
+    rect rgb(240, 240, 240\)  
+        note right of Server: Verification & DB Actions  
+        Server-\>\>Server: verifySignature()  
+        Server-\>\>Server: Decrement Book Stock  
+        Server-\>\>Server: Flush User's Cart  
+    end  
+    Server--\>\>User: Transaction Clear / Order Success
+
+## **🗄️ // database schema**
+
+The database architecture is designed with strict relational constraint logic:  
+erDiagram  
+    User {  
+        uuid id PK  
+        string name  
+        string email UK  
+        string password  
+        string role "USER/ADM"  
+        string phone  
+    }  
+    Cart {  
+        uuid id PK  
+        uuid userId FK "Unique"  
+    }  
+    CartItem {  
+        uuid id PK  
+        uuid cartId FK  
+        uuid bookId FK  
+        int quantity  
+    }  
+    Book {  
+        uuid id PK  
+        string title "Unique with author"  
+        string author "Unique with title"  
+        float price  
+        int stock  
+        uuid categoryId FK  
+    }  
+    Category {  
+        uuid id PK  
+        string name "Unique"  
+    }  
+    Order {  
+        uuid id PK  
+        uuid userId FK  
+        float totalAmount  
+        string status  
+    }  
+    OrderItem {  
+        uuid id PK  
+        uuid orderId FK  
+        uuid bookId FK  
+        int quantity  
+        float price  
+    }  
+    Address {  
+        uuid id PK  
+        uuid userId FK  
+        string label  
+        string addressLine1  
+        string city  
+        string postalCode  
+        string country  
+        boolean isDefault  
+    }
+
+    User ||--|| Cart : "owns"  
+    User ||--o{ Order : "places"  
+    User ||--o{ Address : "saves"  
+    Cart ||--o{ CartItem : "contains"  
+    Book ||--o{ CartItem : "added to"  
+    Book ||--o{ OrderItem : "purchased in"  
+    Category ||--o{ Book : "classifies"  
+    Order ||--o{ OrderItem : "comprises"
+
+## **📂 // project directory structure**
+
+bookbazaar/  
+├── prisma/                    \# Database migrations and seed files  
+│   ├── schema.prisma          \# PostgreSQL relational tables config  
+│   └── seed.ts                \# Database hydration script for default categories/books/admin  
+├── public/                    \# Static asset files  
+├── src/  
+│   ├── app/                   \# Next.js App Router folders  
+│   │   ├── admin/             \# Back-office admin ledger dashboard UI  
+│   │   ├── api/  
+│   │   │   └── graphql/       \# Apollo Server NextJS api endpoint route handler  
+│   │   ├── checkout/          \# Purchase flow UI Pages  
+│   │   ├── layout.tsx         \# Global page template shell  
+│   │   └── page.tsx           \# Front-door reader landing index catalog  
+│   ├── components/            \# Reusable UI component blocks  
+│   ├── graphql/               \# GraphQL Core Configuration  
+│   │   ├── client/  
+│   │   │   └── graphqlClient.ts \# NextJS Client-side wrapper attaching HTTP Bearer JWTs  
+│   │   ├── resolvers/         \# Executable query & mutation handlers  
+│   │   ├── typeDefs/          \# Strongly-typed GraphQL Schemas  
+│   │   ├── apolloServer.ts    \# Apollo server setup instance  
+│   │   └── context.ts         \# Injects auth payloads and decoupled services into resolvers  
+│   └── services/              \# Encapsulated application business logic (DIP compliant)  
+│       ├── AddressService.ts  \# Custom delivery logistics & pin-directory actions  
+│       ├── AuthService.ts     \# User operations, validation, & JWT dispatch  
+│       ├── BookService.ts     \# Curated catalog retrieval and constraints logic  
+│       ├── CartService.ts     \# Cart items and local active collection rules  
+│       └── OrderPaymentService.ts \# Razorpay checkout orchestration & state verification  
+├── .env.example               \# Application local configuration variables standard  
+├── package.json               \# Main package list  
+└── tsconfig.json              \# TypeScript engine configurations
+
+## **🌟 // core features**
+
+### **👤 User Portal**
+
+* **Minimalist Stacks Catalog**: Search and browse timeless literature sorted by recency or pricing tiers.  
+* **Authentication Handshake**: Session continuity via client-stored JWT headers. Includes account creation, login, and automatic logout routing logic.  
+* **Postal Profile Verification**: Add and edit multi-destination address directories. Selecting a 6-digit Indian PIN automatically invokes postal telemetry to look up state, city, and routing coordinates.  
+* **Bazaar Collection Basket**: Add/remove quantities in real-time. Quantities automatically bound against real-time physical inventory stock levels.  
+* **Secured Gateway Transactions**: Order status mapped directly to live currency capture pipelines.
+
+### **🛡️ Admin Ledger (Console)**
+
+* **Consolidated Metrics Console**: Displays total registered readers, placed acquisitions, global inventory counts, and global revenue sums.  
+* **Book Inventory Control (CRUD)**: Create, modify, and delete books dynamically. Enforces compound constraints (e.g. preventing title-author duplicates).  
+* **Taxonomy Management (Categories)**: Edit organizational tags. Prevents structural deletion if categories still house active books.  
+* **Acquisition Progression**: Overlook community orders and progress statuses (PENDING ![][image2] PROCESSING ![][image2] SHIPPED ![][image2] DELIVERED).  
+* **User Directory & Demotions**: Oversee account details and manage roles. Built-in protection prevents demoting or deleting the last active system administrator.
+
+## **⚙️ // setup & installation**
+
+Follow these steps to run book bazaar locally.
+
+### **1\. Prerequisites**
+
+Ensure you have the following installed on your local machine:
+
+* **Node.js** (v18.0.0 or higher)  
+* **PostgreSQL** (Running locally on port 5432 or via cloud instance)  
+* **npm** or **yarn**
+
+### **2\. Clone and Install Dependencies**
+
+\# Clone the repository  
+git clone https://github.com/krnike96/bookbazaar.git  
+cd bookbazaar
+
+\# Install dependencies  
+npm install
+
+### **3\. Setup the Local Database**
+
+Ensure your PostgreSQL server is active, then initialize migrations and run seed files using Prisma:  
+\# Generate Prisma Client locally inside the dedicated output path  
+npx prisma generate
+
+\# Execute migrations to establish database structures  
+npx prisma migrate dev \--name init
+
+\# Hydrate the database with default Categories, Books, and an Admin User  
+npx prisma db seed
+
+### **4\. Boot the Development Environment**
+
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) to view the application in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## **🔑 // environment variables**
 
-This project doesn't uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Create a .env file in the root directory. You can use the values below as a reference:  
+\# Database Connection String (PostgreSQL)  
+DATABASE\_URL="postgresql://postgres:YOUR\_PASSWORD@localhost:5432/bookbazaar\_db"
 
-## Learn More
+\# JWT Signatures Secret   
+JWT\_SECRET="YOUR\_JWT\_SECRET\_KEY\_HERE"
 
-To learn more about Next.js, take a look at the following resources:
+\# Razorpay Developer Credentials (Required for Checkout Processing)  
+RAZORPAY\_KEY\_ID="YOUR\_RAZORPAY\_KEY\_ID\_HERE"  
+RAZORPAY\_KEY\_SECRET="YOUR\_RAZORPAY\_KEY\_SECRET\_HERE"  
+NEXT\_PUBLIC\_RAZORPAY\_KEY\_ID="YOUR\_RAZORPAY\_KEY\_ID\_HERE"
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+\# Seed Admin User Configuration (Generated automatically on \`db seed\`)  
+ADMIN\_EMAIL="walter@admin.com"  
+ADMIN\_PASSWORD="walter@admin"  
+ADMIN\_NAME="walter"
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## **🛡️ // admin configuration**
 
-## Deploy on Vercel
+The default admin ledger dashboard is locked under Role-Based Access Control filters. To access this admin dashboard:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Initialize database hydration via npm run seed or npx prisma db seed.  
+2. Login with the default credentials set in your .env file (Default: walter@admin.com / walter@admin).  
+3. Navigate to the /admin page or click the dashboard navigation link on the menu header.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+[image1]: <data:image/png;base64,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>
+
+[image2]: <data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAZCAYAAADe1WXtAAAAa0lEQVR4XmNgGAWjYPiCiUDMiC5IKXgFxAbogpQCNSB+jy5IDVABxKzogpQCZiDeCsT86BIw8AmIv5CBvwPxfyD+x0BFcByIdwKxNroEuWAFugClwBqIX6MLUgpA4amELkgpSEQXGAWjAAIA2N4ZQD0oOgMAAAAASUVORK5CYII=>
