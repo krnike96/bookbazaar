@@ -42,66 +42,42 @@ book bazaar follows clean architectural patterns, cleanly separating representat
 
 Below is the request pipeline tracking client transactions down into DB writes and payment executions.  
 ```mermaid
-graph TD  
-    Client["Client Browser"] \-->|Attaches Bearer JWT| GraphClient["graphqlClient.ts"]  
-    GraphClient \-->|Sends GQL Query / Mutation| RouteHandler["NextJS API Route: /api/graphql"]  
-    RouteHandler \-->|Token Payload & Services Injection| Context["context.ts"]  
-    RouteHandler \-->|Executes Schema Definitions| Apollo["apolloServer"]  
-      
-    subgraph Resolvers & Services [Resolvers & Services Layer]  
-        Context \--> Resolvers[Resolvers]  
-        Resolvers \--> AuthService[AuthService]  
-        Resolvers \--> BookService[BookService]  
-        Resolvers \--> CartService[CartService]  
-        Resolvers \--> AddressService[AddressService]  
-        Resolvers \--> OrderPaymentService[OrderPaymentService]  
+flowchart TD
+    Client["Client Browser"] -->|Attaches Bearer JWT| GraphClient["graphqlClient.ts"]
+    GraphClient -->|Sends GraphQL Query / Mutation| RouteHandler["Next.js API Route: /api/graphql"]
+    RouteHandler --> Context["context.ts"]
+    RouteHandler --> Apollo["Apollo Server"]
+
+    subgraph "Resolvers & Services Layer"
+        Resolvers["Resolvers"]
+        AuthService["AuthService"]
+        BookService["BookService"]
+        CartService["CartService"]
+        AddressService["AddressService"]
+        OrderPaymentService["OrderPaymentService"]
     end
 
-    AuthService \--> Prisma["Prisma Client"]  
-    BookService \--> Prisma  
-    CartService \--> Prisma  
-    AddressService \--> Prisma  
-    OrderPaymentService \--> Prisma  
-      
-    Prisma \--> DB[(PostgreSQL Database)]  
-      
-    OrderPaymentService \--> Razorpay["Razorpay Gateway API"]  
-    AddressService \--> PostalAPI["Postal PIN Directory API"]
-```
+    Context --> Resolvers
+    Resolvers --> AuthService
+    Resolvers --> BookService
+    Resolvers --> CartService
+    Resolvers --> AddressService
+    Resolvers --> OrderPaymentService
 
-### **2\. Secure Checkout & Payment Pipeline**
+    AuthService --> Prisma["Prisma Client"]
+    BookService --> Prisma
+    CartService --> Prisma
+    AddressService --> Prisma
+    OrderPaymentService --> Prisma
 
-The Razorpay transaction pipeline guarantees consistency between cart checkout operations, currency processing, inventory security, and database transactions:  
-```mermaid
-sequenceDiagram  
-    autonumber  
-    actor User as User / Client  
-    participant Server as Bazaar Server  
-    participant Razorpay as Razorpay Checkout API
-
-    User->>Server: createOrder(checkoutDetails)  
-    critical Create Razorpay Order  
-        Server->>Razorpay: Initiate Order (amount in paisa/cents)  
-        Razorpay-->>Server: Return Order Receipt & ID  
-    end  
-    Server-->>User: Return Order Info  
-    User->>User: Render Razorpay Payment Portal  
-    User->>Razorpay: Submit Payment Details  
-    Razorpay-->>User: Return Payment Signature (razorpay_payment_id, etc.)  
-    User->>Server: verifyPayment(signatureDetails)  
-    rect rgb(240, 240, 240)  
-        note right of Server: Verification & DB Actions  
-        Server->>Server: verifySignature()  
-        Server->>Server: Decrement Book Stock  
-        Server->>Server: Flush User's Cart  
-    end  
-    Server-->>User: Transaction Clear / Order Success
+    Prisma --> DB[("PostgreSQL Database")]
+    OrderPaymentService --> Razorpay["Razorpay Gateway API"]
+    AddressService --> PostalAPI["Postal PIN Directory API"]
 ```
 
 ## **🗄️ // database schema**
 
 The database architecture is designed with strict relational constraint logic:  
-```mermaid
 erDiagram  
     User {  
         uuid id PK  
@@ -165,40 +141,39 @@ erDiagram
     Book ||--o{ OrderItem : "purchased in"  
     Category ||--o{ Book : "classifies"  
     Order ||--o{ OrderItem : "comprises"
-```
 
 ## **📂 // project directory structure**
 
 bookbazaar/  
-├── prisma/                    # Database migrations and seed files  
-│   ├── schema.prisma          # PostgreSQL relational tables config  
-│   └── seed.ts                # Database hydration script for default categories/books/admin  
-├── public/                    # Static asset files  
+├── prisma/                    \# Database migrations and seed files  
+│   ├── schema.prisma          \# PostgreSQL relational tables config  
+│   └── seed.ts                \# Database hydration script for default categories/books/admin  
+├── public/                    \# Static asset files  
 ├── src/  
-│   ├── app/                   # Next.js App Router folders  
-│   │   ├── admin/             # Back-office admin ledger dashboard UI  
+│   ├── app/                   \# Next.js App Router folders  
+│   │   ├── admin/             \# Back-office admin ledger dashboard UI  
 │   │   ├── api/  
-│   │   │   └── graphql/       # Apollo Server NextJS api endpoint route handler  
-│   │   ├── checkout/          # Purchase flow UI Pages  
-│   │   ├── layout.tsx         # Global page template shell  
-│   │   └── page.tsx           # Front-door reader landing index catalog  
-│   ├── components/            # Reusable UI component blocks  
-│   ├── graphql/               # GraphQL Core Configuration  
+│   │   │   └── graphql/       \# Apollo Server NextJS api endpoint route handler  
+│   │   ├── checkout/          \# Purchase flow UI Pages  
+│   │   ├── layout.tsx         \# Global page template shell  
+│   │   └── page.tsx           \# Front-door reader landing index catalog  
+│   ├── components/            \# Reusable UI component blocks  
+│   ├── graphql/               \# GraphQL Core Configuration  
 │   │   ├── client/  
-│   │   │   └── graphqlClient.ts # NextJS Client-side wrapper attaching HTTP Bearer JWTs  
-│   │   ├── resolvers/         # Executable query & mutation handlers  
-│   │   ├── typeDefs/          # Strongly-typed GraphQL Schemas  
-│   │   ├── apolloServer.ts    # Apollo server setup instance  
-│   │   └── context.ts         # Injects auth payloads and decoupled services into resolvers  
-│   └── services/              # Encapsulated application business logic (DIP compliant)  
-│       ├── AddressService.ts  # Custom delivery logistics & pin-directory actions  
-│       ├── AuthService.ts     # User operations, validation, & JWT dispatch  
-│       ├── BookService.ts     # Curated catalog retrieval and constraints logic  
-│       ├── CartService.ts     # Cart items and local active collection rules  
-│       └── OrderPaymentService.ts # Razorpay checkout orchestration & state verification  
-├── .env.example               # Application local configuration variables standard  
-├── package.json               # Main package list  
-└── tsconfig.json              # TypeScript engine configurations
+│   │   │   └── graphqlClient.ts \# NextJS Client-side wrapper attaching HTTP Bearer JWTs  
+│   │   ├── resolvers/         \# Executable query & mutation handlers  
+│   │   ├── typeDefs/          \# Strongly-typed GraphQL Schemas  
+│   │   ├── apolloServer.ts    \# Apollo server setup instance  
+│   │   └── context.ts         \# Injects auth payloads and decoupled services into resolvers  
+│   └── services/              \# Encapsulated application business logic (DIP compliant)  
+│       ├── AddressService.ts  \# Custom delivery logistics & pin-directory actions  
+│       ├── AuthService.ts     \# User operations, validation, & JWT dispatch  
+│       ├── BookService.ts     \# Curated catalog retrieval and constraints logic  
+│       ├── CartService.ts     \# Cart items and local active collection rules  
+│       └── OrderPaymentService.ts \# Razorpay checkout orchestration & state verification  
+├── .env.example               \# Application local configuration variables standard  
+├── package.json               \# Main package list  
+└── tsconfig.json              \# TypeScript engine configurations
 
 ## **🌟 // core features**
 
@@ -215,7 +190,7 @@ bookbazaar/
 * **Consolidated Metrics Console**: Displays total registered readers, placed acquisitions, global inventory counts, and global revenue sums.  
 * **Book Inventory Control (CRUD)**: Create, modify, and delete books dynamically. Enforces compound constraints (e.g. preventing title-author duplicates).  
 * **Taxonomy Management (Categories)**: Edit organizational tags. Prevents structural deletion if categories still house active books.  
-* **Acquisition Progression**: Overlook community orders and progress statuses ().  
+* **Acquisition Progression**: Overlook community orders and progress statuses (![][image2]).  
 * **User Directory & Demotions**: Oversee account details and manage roles. Built-in protection prevents demoting or deleting the last active system administrator.
 
 ## **⚙️ // setup & installation**
@@ -232,23 +207,23 @@ Ensure you have the following installed on your local machine:
 
 ### **2\. Clone and Install Dependencies**
 
-# Clone the repository  
+\# Clone the repository  
 git clone https://github.com/krnike96/bookbazaar.git  
 cd bookbazaar
 
-# Install dependencies  
+\# Install dependencies  
 npm install
 
 ### **3\. Setup the Local Database**
 
 Ensure your PostgreSQL server is active, then initialize migrations and run seed files using Prisma:  
-# Generate Prisma Client locally inside the dedicated output path  
+\# Generate Prisma Client locally inside the dedicated output path  
 npx prisma generate
 
-# Execute migrations to establish database structures  
+\# Execute migrations to establish database structures  
 npx prisma migrate dev \--name init
 
-# Hydrate the database with default Categories, Books, and an Admin User  
+\# Hydrate the database with default Categories, Books, and an Admin User  
 npx prisma db seed
 
 ### **4\. Boot the Development Environment**
@@ -260,21 +235,21 @@ Open [http://localhost:3000](http://localhost:3000) to view the application in y
 ## **🔑 // environment variables**
 
 Create a .env file in the root directory. You can use the values below as a reference:  
-# Database Connection String (PostgreSQL)  
-DATABASE_URL="postgresql://postgres:YOUR_PASSWORD@localhost:5432/bookbazaar_db"
+\# Database Connection String (PostgreSQL)  
+DATABASE\_URL="postgresql://postgres:YOUR\_PASSWORD@localhost:5432/bookbazaar\_db"
 
-# JWT Signatures Secret   
-JWT_SECRET="YOUR_JWT_SECRET_KEY_HERE"
+\# JWT Signatures Secret   
+JWT\_SECRET="YOUR\_JWT\_SECRET\_KEY\_HERE"
 
-# Razorpay Developer Credentials (Required for Checkout Processing)  
-RAZORPAY_KEY_ID="YOUR_RAZORPAY_KEY_ID_HERE"  
-RAZORPAY_KEY_SECRET="YOUR_RAZORPAY_KEY_SECRET_HERE"  
-NEXT_PUBLIC_RAZORPAY_KEY_ID="YOUR_RAZORPAY_KEY_ID_HERE"
+\# Razorpay Developer Credentials (Required for Checkout Processing)  
+RAZORPAY\_KEY\_ID="YOUR\_RAZORPAY\_KEY\_ID\_HERE"  
+RAZORPAY\_KEY\_SECRET="YOUR\_RAZORPAY\_KEY\_SECRET\_HERE"  
+NEXT\_PUBLIC\_RAZORPAY\_KEY\_ID="YOUR\_RAZORPAY\_KEY\_ID\_HERE"
 
-# Seed Admin User Configuration (Generated automatically on \`db seed\`)  
-ADMIN_EMAIL="walter@admin.com"  
-ADMIN_PASSWORD="walter@admin"  
-ADMIN_NAME="walter"
+\# Seed Admin User Configuration (Generated automatically on \`db seed\`)  
+ADMIN\_EMAIL="walter@admin.com"  
+ADMIN\_PASSWORD="walter@admin"  
+ADMIN\_NAME="walter"
 
 ## **🛡️ // admin configuration**
 
