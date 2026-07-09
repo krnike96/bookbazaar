@@ -1,6 +1,6 @@
 # **book bazaar //**
 
-An independent, anti-shadow typographical ledger — a quiet reading sanctuary and e-commerce space for curated literature, poetry, and archival philosophy. Designed with an intentional print-bound aesthetic, book bazaar prioritizes careful whitespace, high-contrast typography, and zero algorithmic noise.
+An independent, anti-shadow typographical ledger, a quiet reading sanctuary and e-commerce space for curated literature, poetry, and archival philosophy. Designed with an intentional print-bound aesthetic, book bazaar prioritizes careful whitespace, high-contrast typography, and zero algorithmic noise.
 
 ## **// table of contents**
 
