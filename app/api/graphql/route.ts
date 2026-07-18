@@ -10,16 +10,17 @@ const server = new ApolloServer({
   resolvers,
 });
 
-let isServerStarted = false;
+let serverStartPromise: Promise<void> | null = null;
 
-/**
- * Ensures the Apollo Server instance is booted up before processing requests.
- */
 async function ensureServerStarted() {
-  if (!isServerStarted) {
-    await server.start();
-    isServerStarted = true;
+  if (!serverStartPromise) {
+    serverStartPromise = server.start().catch((error) => {
+      serverStartPromise = null;
+      throw error;
+    });
   }
+
+  await serverStartPromise;
 }
 
 /**
