@@ -24,6 +24,7 @@
 .DS_Store
 *.pem
 codebase_smart.txt
+codebase.txt
 
 # debug
 npm-debug.log*
