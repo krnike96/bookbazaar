@@ -3,6 +3,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { fetchGraphQL } from './graphqlClient';
+import { BOOKBAZAAR_TOKEN_KEY } from './constants';
 
 // --- Types ---
 interface Address {
@@ -94,7 +95,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
 
   const refreshSession = async () => {
-    const token = localStorage.getItem('bookbazaar_token');
+    const token = localStorage.getItem(BOOKBAZAAR_TOKEN_KEY);
     if (!token) {
       setUser(null);
       setCartCount(0);
@@ -111,7 +112,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ) || 0;
       setCartCount(totalItems);
     } else {
-      localStorage.removeItem('bookbazaar_token');
+      localStorage.removeItem(BOOKBAZAAR_TOKEN_KEY);
       setUser(null);
       setCartCount(0);
     }
@@ -135,7 +136,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = () => {
-    localStorage.removeItem('bookbazaar_token');
+    localStorage.removeItem(BOOKBAZAAR_TOKEN_KEY);
     setUser(null);
     setCartCount(0);
     setCartOpen(false);

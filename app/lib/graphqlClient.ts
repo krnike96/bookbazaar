@@ -1,3 +1,5 @@
+import { BOOKBAZAAR_TOKEN_KEY } from './constants';
+
 /**
  * Lightweight, token-aware GraphQL Network Client
  */
@@ -9,7 +11,7 @@ export async function fetchGraphQL<T = unknown>(
   let token: string | null = null;
   // Safely grab the session key from Client context
   if (typeof window !== 'undefined') {
-    token = localStorage.getItem('bookbazaar_token');
+    token = localStorage.getItem(BOOKBAZAAR_TOKEN_KEY);
   }
 
   const headers: Record<string, string> = {
