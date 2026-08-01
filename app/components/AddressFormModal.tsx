@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { fetchGraphQL } from '../lib/graphqlClient';
-import { verifyPincode } from '../lib/pincode';
+import { usePincodeVerifier } from '../lib/usePincodeVerifier';
 
 // --- Shared Address type ---
 // Import this from here instead of redefining it locally in profile/page.tsx
@@ -80,9 +80,18 @@ export default function AddressFormModal({
   const [addressForm, setAddressForm] = useState(emptyForm);
   const [submittingAddress, setSubmittingAddress] = useState(false);
   const [addressError, setAddressError] = useState<string | null>(null);
-  const [isVerifyingPincode, setIsVerifyingPincode] = useState(false);
 
-  const pincodeDebounceRef = useRef<NodeJS.Timeout | null>(null);
+  const { isVerifying: isVerifyingPincode, verifyDebounced } = usePincodeVerifier({
+    onStart: () => setAddressError(null),
+    onSuccess: ({ city, state }) => {
+      setAddressForm((prev) => ({
+        ...prev,
+        city: city || prev.city,
+        state: state || prev.state,
+      }));
+    },
+    onError: (error) => setAddressError(error),
+  });
 
   // Populate the form whenever the modal opens (create vs edit)
   useEffect(() => {
@@ -103,14 +112,7 @@ export default function AddressFormModal({
     setAddressError(null);
   }, [isOpen, editingAddress]);
 
-  // Cleanup debounce on unmount
-  useEffect(() => {
-    return () => {
-      if (pincodeDebounceRef.current) {
-        clearTimeout(pincodeDebounceRef.current);
-      }
-    };
-  }, []);
+
 
   const handleClose = () => {
     setAddressForm(emptyForm);
@@ -125,38 +127,10 @@ export default function AddressFormModal({
     setAddressForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const verifyPostalCode = useCallback(async (pincode: string) => {
-    if (pincode.length !== 6) return;
-
-    setIsVerifyingPincode(true);
-    setAddressError(null);
-    const result = await verifyPincode(pincode);
-    setIsVerifyingPincode(false);
-
-    if (result.valid) {
-      setAddressForm((prev) => ({
-        ...prev,
-        city: result.city || prev.city,
-        state: result.state || prev.state,
-      }));
-    } else {
-      setAddressError(result.error || 'Invalid PIN code.');
-    }
-  }, []);
-
   const handlePostalCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value.replace(/\D/g, '').slice(0, 6);
     setAddressForm((prev) => ({ ...prev, postalCode: value }));
-
-    if (pincodeDebounceRef.current) {
-      clearTimeout(pincodeDebounceRef.current);
-    }
-
-    if (value.length === 6) {
-      pincodeDebounceRef.current = setTimeout(() => {
-        verifyPostalCode(value);
-      }, 500);
-    }
+    verifyDebounced(value);
   };
 
   const handleAddressSubmit = async (e: React.FormEvent) => {

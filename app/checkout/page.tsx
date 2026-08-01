@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../lib/AppContext';
 import { fetchGraphQL } from '../lib/graphqlClient';
-import { verifyPincode } from '../lib/pincode';
+import { usePincodeVerifier } from '../lib/usePincodeVerifier';
 import AddressFormModal, { Address } from '../components/AddressFormModal';
 
 interface CartItem {
@@ -97,8 +97,16 @@ export default function CheckoutPage() {
 
   // Pincode verification state
   const [pincodeError, setPincodeError] = useState<string | null>(null);
-  const [isVerifyingPincode, setIsVerifyingPincode] = useState(false);
-  const pincodeDebounceRef = useRef<NodeJS.Timeout | null>(null);
+  const { isVerifying: isVerifyingPincode, verifyDebounced } = usePincodeVerifier({
+    onSuccess: ({ city }) => {
+      setCity(city || '');
+      setPincodeError(null);
+    },
+    onError: (error) => {
+      setPincodeError(error);
+      if (!defaultAddress) setCity('');
+    },
+  });
 
   // Phone validation state
   const [phoneError, setPhoneError] = useState<string | null>(null);
@@ -212,34 +220,15 @@ export default function CheckoutPage() {
   };
 
   // --- Pincode verification for checkout form ---
-  const verifyPincodeHandler = useCallback(async (pincode: string) => {
-    const result = await verifyPincode(pincode);
-    if (result.valid) {
-      setCity(result.city || '');
-      setPincodeError(null);
-    } else {
-      setPincodeError(result.error || 'Invalid PIN code.');
-      if (!defaultAddress) setCity('');
-    }
-  }, [defaultAddress]);
-
   const handlePincodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value.replace(/\D/g, '').slice(0, 6);
     setPostalCode(value);
-
-    if (pincodeDebounceRef.current) {
-      clearTimeout(pincodeDebounceRef.current);
-    }
-
     if (value.length < 6) {
       if (!defaultAddress) setCity('');
       setPincodeError(null);
       return;
     }
-
-    pincodeDebounceRef.current = setTimeout(() => {
-      verifyPincodeHandler(value);
-    }, 500);
+    verifyDebounced(value);
   };
 
   // --- Phone validation ---
