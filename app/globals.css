@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+:root {
+  --bg-main: #f4f1ea;
+  --text-primary: #1c1c1c;
+  --text-muted: #8c8a82;
+  --accent-cta: #a34836;
+  --border-subtle: #e3ded5;
+}
+
+@theme inline {
+  --color-bg-main: var(--bg-main);
+  --color-text-primary: var(--text-primary);
+  --color-text-muted: var(--text-muted);
+  --color-accent-cta: var(--accent-cta);
+  --color-border-subtle: var(--border-subtle);
+  
+  --font-serif: var(--font-lora), Georgia, serif;
+  --font-mono: var(--font-mono), monospace;
+}
+
+/* Base Global Reset */
+body {
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+  font-family: var(--font-lora), Georgia, serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Core Typography Rules */
+h1, h2, h3, .book-title {
+  font-family: var(--font-lora), Georgia, serif;
+  font-weight: 500;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+p, .description {
+  font-family: var(--font-lora), Georgia, serif;
+  font-weight: 400;
+  color: var(--text-primary);
+  line-height: 1.6;
+}
+
+/* Lowercase Monospace Metadata Aesthetic */
+nav a, button, .price, .metadata, .tag, input, select, textarea {
+  font-family: var(--font-mono), monospace;
+  font-weight: 400;
+  font-size: 0.85rem;
+  text-transform: lowercase;
+  letter-spacing: -0.01em;
+}
+
+/* Global Focus & Input Overrides */
+input:focus, select:focus, textarea:focus {
+  outline: none;
+}
+
+/* Monkeytype-style Quick Transitions */
+.transition-editorial {
+  transition: color 0.15s cubic-bezier(0.25, 1, 0.5, 1), 
+              background-color 0.15s cubic-bezier(0.25, 1, 0.5, 1), 
+              border-color 0.15s cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+/* Remove default scrollbar styling to maintain editorial sheet look */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-main);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+}
