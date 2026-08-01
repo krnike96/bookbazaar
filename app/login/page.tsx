@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../lib/AppContext';
 import { fetchGraphQL } from '../lib/graphqlClient';
+import { BOOKBAZAAR_TOKEN_KEY, ROUTES } from '../lib/constants';
 
 interface LoginMutationResponse {
   login: {
@@ -35,9 +36,9 @@ export default function LoginPage() {
       if (isMounted && user) {
         // Redirect admin users to /admin, others to /
         if (user.role === 'ADMIN') {
-          router.push('/admin');
+          router.push(ROUTES.ADMIN);
         } else {
-          router.push('/');
+          router.push(ROUTES.HOME);
         }
       }
     };
@@ -77,14 +78,14 @@ export default function LoginPage() {
       setErrorMsg(errors[0].message.toLowerCase());
       setSubmitting(false);
     } else if (data?.login?.token) {
-      localStorage.setItem('bookbazaar_token', data.login.token);
+      localStorage.setItem(BOOKBAZAAR_TOKEN_KEY, data.login.token);
       await refreshSession();
       // After refreshing session, we'll redirect based on role
       // The useEffect above will handle the redirect once user is set
       if (data.login.user.role === 'ADMIN') {
-        router.push('/admin');
+        router.push(ROUTES.ADMIN);
       } else {
-        router.push('/');
+        router.push(ROUTES.HOME);
       }
     } else {
       setErrorMsg('invalid ledger authentication handshake returned.');
@@ -96,7 +97,7 @@ export default function LoginPage() {
     <div className="min-h-screen w-full bg-bg-main flex flex-col justify-center items-center px-6 selection:bg-accent-cta selection:text-white">
       {/* Top Meta Link Home Bar */}
       <div className="mb-8 select-none">
-        <Link href="/" className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial">
+        <Link href={ROUTES.HOME} className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial">
           ← return to catalog ledger
         </Link>
       </div>
@@ -162,7 +163,7 @@ export default function LoginPage() {
         <div className="mt-8 pt-6 border-t border-border-subtle text-center">
           <p className="font-mono text-[0.75rem] text-text-muted">
             new register?{' '}
-            <Link href="/signup" className="text-text-primary hover:text-accent-cta underline transition-editorial">
+            <Link href={ROUTES.SIGNUP} className="text-text-primary hover:text-accent-cta underline transition-editorial">
               create account ledger
             </Link>
           </p>

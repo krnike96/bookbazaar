@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../lib/AppContext';
 import { fetchGraphQL } from '../lib/graphqlClient';
+import { BOOKBAZAAR_TOKEN_KEY, ROUTES } from '../lib/constants';
 
 interface SignupMutationResponse {
   signup: {
@@ -34,7 +35,7 @@ export default function SignupPage() {
     const checkUserStatus = async () => {
       await Promise.resolve(); // Yield execution context to clear the synchronous rendering timeline
       if (isMounted && user) {
-        router.push('/');
+        router.push(ROUTES.HOME);
       }
     };
     checkUserStatus();
@@ -74,9 +75,9 @@ export default function SignupPage() {
       setErrorMsg(errors[0].message.toLowerCase());
       setSubmitting(false);
     } else if (data?.signup?.token) {
-      localStorage.setItem('bookbazaar_token', data.signup.token);
+      localStorage.setItem(BOOKBAZAAR_TOKEN_KEY, data.signup.token);
       await refreshSession();
-      router.push('/');
+      router.push(ROUTES.HOME);
     } else {
       setErrorMsg('unable to create database allocation registry entries.');
       setSubmitting(false);
@@ -87,7 +88,7 @@ export default function SignupPage() {
     <div className="min-h-screen w-full bg-bg-main flex flex-col justify-center items-center px-6 selection:bg-accent-cta selection:text-white">
       {/* Top Meta Link Home Bar */}
       <div className="mb-8 select-none">
-        <Link href="/" className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial">
+        <Link href={ROUTES.HOME} className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial">
           ← return to catalog ledger
         </Link>
       </div>
@@ -168,7 +169,7 @@ export default function SignupPage() {
         <div className="mt-8 pt-6 border-t border-border-subtle text-center">
           <p className="font-mono text-[0.75rem] text-text-muted">
             already registered?{' '}
-            <Link href="/login" className="text-text-primary hover:text-accent-cta underline transition-editorial">
+            <Link href={ROUTES.LOGIN} className="text-text-primary hover:text-accent-cta underline transition-editorial">
               execute login index
             </Link>
           </p>
