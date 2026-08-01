@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useApp } from '../lib/AppContext';
+import { ROUTES } from '../lib/constants';
 
 export default function Header() {
   const { user, logout, cartCount, setCartOpen, searchFilter, setSearchFilter } = useApp();
@@ -21,34 +22,34 @@ export default function Header() {
       <header className="w-full h-[60px] bg-bg-main border-b border-border-subtle flex items-center justify-between px-4 sm:px-6 z-40 sticky top-0">
         {/* Left: Logo */}
         <div className="flex items-center">
-          <Link href="/" className="font-mono text-[0.85rem] tracking-tight font-medium text-text-primary hover:text-accent-cta transition-editorial select-none">
+          <Link href={ROUTES.HOME} className="font-mono text-[0.85rem] tracking-tight font-medium text-text-primary hover:text-accent-cta transition-editorial select-none">
             book bazaar //
           </Link>
         </div>
 
         {/* Center: Desktop Navigation */}
         <nav className="hidden lg:flex items-center space-x-6 xl:space-x-8">
-          <Link href="/" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+          <Link href={ROUTES.HOME} className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
             home
           </Link>
-          <Link href="/about" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+          <Link href={ROUTES.ABOUT} className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
             about
           </Link>
           {isAdmin && (
             <>
-              <Link href="/admin" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+              <Link href={ROUTES.ADMIN} className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
                 dashboard
               </Link>
-              <Link href="/admin/books" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+              <Link href={ROUTES.ADMIN_BOOKS} className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
                 books
               </Link>
-              <Link href="/admin/orders" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+              <Link href={ROUTES.ADMIN_ORDERS} className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
                 orders
               </Link>
-              <Link href="/admin/users" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+              <Link href={ROUTES.ADMIN_USERS} className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
                 users
               </Link>
-              <Link href="/admin/categories" className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
+              <Link href={ROUTES.ADMIN_CATEGORIES} className="font-mono text-[0.85rem] text-text-primary hover:text-accent-cta transition-editorial">
                 categories
               </Link>
             </>
@@ -87,7 +88,7 @@ export default function Header() {
             {user ? (
               <div className="flex items-center space-x-2 text-text-muted">
                 <Link
-                  href="/profile"
+                  href={ROUTES.PROFILE}
                   className="text-text-primary hover:text-accent-cta transition-editorial truncate max-w-[80px] md:max-w-none"
                 >
                   {user.name.toLowerCase()}
@@ -101,7 +102,7 @@ export default function Header() {
                 </button>
               </div>
             ) : (
-              <Link href="/login" className="text-text-primary hover:text-accent-cta transition-editorial">
+              <Link href={ROUTES.LOGIN} className="text-text-primary hover:text-accent-cta transition-editorial">
                 login //
               </Link>
             )}
@@ -146,32 +147,32 @@ export default function Header() {
           </button>
 
           <nav className="flex flex-col space-y-6 text-[1rem]">
-            <Link href="/" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+            <Link href={ROUTES.HOME} onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
               books
             </Link>
-            <Link href="/about" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+            <Link href={ROUTES.ABOUT} onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
               about
             </Link>
             {user && (
-              <Link href="/profile" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+              <Link href={ROUTES.PROFILE} onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                 profile
               </Link>
             )}
             {isAdmin && (
               <>
-                <Link href="/admin" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                <Link href={ROUTES.ADMIN} onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                   dashboard
                 </Link>
-                <Link href="/admin/books" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                <Link href={ROUTES.ADMIN_BOOKS} onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                   admin books
                 </Link>
-                <Link href="/admin/orders" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                <Link href={ROUTES.ADMIN_ORDERS} onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                   admin orders
                 </Link>
-                <Link href="/admin/users" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                <Link href={ROUTES.ADMIN_USERS} onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                   admin users
                 </Link>
-                <Link href="/admin/categories" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+                <Link href={ROUTES.ADMIN_CATEGORIES} onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                   admin categories
                 </Link>
               </>
@@ -202,7 +203,7 @@ export default function Header() {
                 </button>
               </div>
             ) : (
-              <Link href="/login" onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
+              <Link href={ROUTES.LOGIN} onClick={closeMenu} className="font-mono text-text-primary hover:text-accent-cta transition-editorial">
                 login //
               </Link>
             )}

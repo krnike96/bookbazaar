@@ -5,6 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useApp } from '../lib/AppContext';
 import { fetchGraphQL } from '../lib/graphqlClient';
+import { formatPrice } from '../lib/utils';
+import { ROUTES } from '../lib/constants';
 
 interface Category {
   id: string;
@@ -247,7 +249,7 @@ export default function BookGrid() {
         <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-12 lg:gap-x-8 lg:gap-y-16">
           {books.map((book) => (
             <div key={book.id} className="flex flex-col justify-between space-y-3 sm:space-y-4 border border-transparent">
-              <Link href={`/book/${book.id}`} className="group flex flex-col space-y-3 sm:space-y-4 block cursor-pointer">
+              <Link href={ROUTES.BOOK(book.id)} className="group flex flex-col space-y-3 sm:space-y-4 block cursor-pointer">
                 <div className="w-full aspect-[3/4] bg-[#eae6dc] border border-border-subtle flex items-center justify-center p-3 sm:p-6 transition-editorial group-hover:border-text-muted relative">
                   {book.coverImage ? (
                     <div className="relative w-full h-full">
@@ -290,7 +292,7 @@ export default function BookGrid() {
 
               <div className="pt-2 flex items-center justify-between border-t border-border-subtle mt-auto">
                 <span className="font-mono text-[0.85rem] sm:text-[0.95rem] font-medium text-text-primary price">
-                  ${book.price.toFixed(2)}
+                  {formatPrice(book.price)}
                 </span>
 
                 <button

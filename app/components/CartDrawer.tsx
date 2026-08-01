@@ -4,6 +4,8 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useApp } from '../lib/AppContext';
 import { fetchGraphQL } from '../lib/graphqlClient';
+import { formatPrice } from '../lib/utils';
+import { ROUTES } from '../lib/constants';
 
 interface CartItem {
   id: string;
@@ -198,7 +200,7 @@ export default function CartDrawer() {
 
                   <div className="text-right space-y-2">
                     <span className="font-mono text-[0.85rem] text-text-primary block">
-                      ${(item.book.price * item.quantity).toFixed(2)}
+                      {formatPrice(item.book.price * item.quantity)}
                     </span>
                     <button
                       onClick={() => removeItem(item.id)}
@@ -221,7 +223,7 @@ export default function CartDrawer() {
           <div className="border-t border-text-primary pt-6 mt-4 space-y-4">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[0.85rem] text-text-muted">subtotal row ledger:</span>
-              <span className="font-mono text-[1rem] font-medium text-text-primary">${totalCost.toFixed(2)}</span>
+              <span className="font-mono text-[1rem] font-medium text-text-primary">{formatPrice(totalCost)}</span>
             </div>
             {isAdmin ? (
               <div className="w-full bg-border-subtle text-text-muted font-mono text-[0.85rem] text-center py-3 tracking-wide uppercase select-none">
@@ -229,7 +231,7 @@ export default function CartDrawer() {
               </div>
             ) : (
               <Link
-                href="/checkout"
+                href={ROUTES.CHECKOUT}
                 onClick={() => setCartOpen(false)}
                 className="w-full bg-accent-cta text-bg-main font-mono text-[0.85rem] text-center block py-3 tracking-wide transition-editorial hover:bg-text-primary uppercase select-none"
                 style={{ borderRadius: '0px' }}
