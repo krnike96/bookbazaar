@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useApp } from '../../lib/AppContext';
 import { fetchGraphQL } from '../../lib/graphqlClient';
+import { ROUTES } from '../../lib/constants';
+import { formatPrice } from '../../lib/utils';
 
 interface Book {
   id: string;
@@ -91,7 +93,7 @@ export default function BookDetailPage() {
     return (
       <div className="min-h-screen bg-bg-main flex flex-col items-center justify-center space-y-4 font-mono">
         <p className="text-text-muted italic font-serif text-[1.1rem]">book not found.</p>
-        <Link href="/" className="text-[0.85rem] text-text-primary underline hover:text-accent-cta transition-editorial">
+        <Link href={ROUTES.HOME} className="text-[0.85rem] text-text-primary underline hover:text-accent-cta transition-editorial">
           return to catalog
         </Link>
       </div>
@@ -105,7 +107,7 @@ export default function BookDetailPage() {
     <div className="min-h-screen bg-bg-main selection:bg-accent-cta selection:text-white">
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 md:py-12 lg:py-20">
         <div className="mb-8 md:mb-12 select-none">
-          <Link href="/" className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial">
+          <Link href={ROUTES.HOME} className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial">
             ← return to catalog
           </Link>
         </div>
@@ -150,7 +152,7 @@ export default function BookDetailPage() {
 
             <div className="border-t border-b border-border-subtle py-4 flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-1.25rem font-medium text-text-primary">
-                ${book.price.toFixed(2)}
+                {formatPrice(book.price)}
               </span>
               <span className="font-mono text-[0.75rem] text-text-muted">
                 {book.stock > 0 ? `inventory count: [${book.stock}]` : 'unavailable'}
