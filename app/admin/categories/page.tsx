@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../../lib/AppContext';
 import { fetchGraphQL } from '../../lib/graphqlClient';
+import { ROUTES } from '../../lib/constants';
 
 // --- Types ---
 interface Category {
@@ -76,9 +77,9 @@ export default function AdminCategoriesPage() {
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
-        router.push('/login');
+        router.push(ROUTES.LOGIN);
       } else if (user.role !== 'ADMIN') {
-        router.push('/');
+        router.push(ROUTES.HOME);
       }
     }
   }, [user, authLoading, router]);
@@ -213,7 +214,7 @@ export default function AdminCategoriesPage() {
         {/* Breadcrumb */}
         <div className="mb-12 select-none">
           <Link
-            href="/"
+            href={ROUTES.HOME}
             className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial"
           >
             ← return to catalog ledger

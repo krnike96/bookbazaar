@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../lib/AppContext';
 import { fetchGraphQL } from '../lib/graphqlClient';
+import { ROUTES } from '../lib/constants';
+import { formatPrice } from '../lib/utils';
 
 interface DashboardStats {
   totalUsers: number;
@@ -37,9 +39,9 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
-        router.push('/login');
+        router.push(ROUTES.LOGIN);
       } else if (user.role !== 'ADMIN') {
-        router.push('/');
+        router.push(ROUTES.HOME);
       }
     }
   }, [user, authLoading, router]);
@@ -81,7 +83,7 @@ export default function AdminDashboardPage() {
       <div className="min-h-screen bg-bg-main flex flex-col items-center justify-center space-y-4 font-mono">
         <p className="text-text-muted italic font-serif text-[1.1rem]">could not load dashboard.</p>
         <p className="text-[0.85rem] text-text-muted">{error}</p>
-        <Link href="/" className="text-[0.85rem] text-text-primary underline hover:text-accent-cta transition-editorial">
+        <Link href={ROUTES.HOME} className="text-[0.85rem] text-text-primary underline hover:text-accent-cta transition-editorial">
           return to catalog
         </Link>
       </div>
@@ -94,7 +96,7 @@ export default function AdminDashboardPage() {
         {/* Breadcrumb */}
         <div className="mb-12 select-none">
           <Link
-            href="/"
+            href={ROUTES.HOME}
             className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial"
           >
             ← return to catalog ledger
@@ -128,7 +130,7 @@ export default function AdminDashboardPage() {
             </div>
             <div className="border border-border-subtle p-6 space-y-2">
               <p className="font-mono text-[0.75rem] uppercase tracking-wider text-text-muted">total revenue</p>
-              <p className="font-serif text-3xl font-normal">${stats.totalRevenue.toFixed(2)}</p>
+              <p className="font-serif text-3xl font-normal">{formatPrice(stats.totalRevenue)}</p>
             </div>
           </div>
         )}
@@ -136,25 +138,25 @@ export default function AdminDashboardPage() {
         {/* Quick action links */}
         <div className="mt-16 border-t border-border-subtle pt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Link
-            href="/admin/books"
+            href={ROUTES.ADMIN_BOOKS}
             className="border border-border-subtle p-4 text-center hover:border-text-primary transition-editorial font-mono text-[0.85rem] text-text-primary"
           >
             manage books
           </Link>
           <Link
-            href="/admin/orders"
+            href={ROUTES.ADMIN_ORDERS}
             className="border border-border-subtle p-4 text-center hover:border-text-primary transition-editorial font-mono text-[0.85rem] text-text-primary"
           >
             manage orders
           </Link>
           <Link
-            href="/admin/users"
+            href={ROUTES.ADMIN_USERS}
             className="border border-border-subtle p-4 text-center hover:border-text-primary transition-editorial font-mono text-[0.85rem] text-text-primary"
           >
             manage users
           </Link>
           <Link
-            href="/admin/categories"
+            href={ROUTES.ADMIN_CATEGORIES}
             className="border border-border-subtle p-4 text-center hover:border-text-primary transition-editorial font-mono text-[0.85rem] text-text-primary"
           >
             manage categories
