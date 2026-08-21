@@ -8,6 +8,7 @@ import { useApp } from '../lib/AppContext';
 import { fetchGraphQL } from '../lib/graphqlClient';
 import AddressFormModal, { Address } from '../components/AddressFormModal';
 import OrderCard, { Order } from '../components/OrderCard';
+import { ROUTES, PHONE_NUMBER_LENGTH } from '../lib/constants';
 
 // --- Queries & Mutations ---
 const UPDATE_USER_PHONE = `#graphql
@@ -87,7 +88,7 @@ export default function ProfilePage() {
   // Redirect if not authenticated
   useEffect(() => {
     if (!authLoading && !user) {
-      router.push('/login');
+      router.push(ROUTES.LOGIN);
     }
   }, [user, authLoading, router]);
 
@@ -123,8 +124,8 @@ export default function ProfilePage() {
   const handlePhoneSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanPhone = phoneInput.replace(/\D/g, '');
-    if (cleanPhone.length !== 10) {
-      setPhoneError('Phone number must be exactly 10 digits.');
+    if (cleanPhone.length !== PHONE_NUMBER_LENGTH) {
+      setPhoneError(`Phone number must be exactly ${PHONE_NUMBER_LENGTH} digits.`);
       return;
     }
     setPhoneError(null);
@@ -191,7 +192,7 @@ export default function ProfilePage() {
         {/* Breadcrumb */}
         <div className="mb-12 select-none">
           <Link
-            href="/"
+            href={ROUTES.HOME}
             className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial"
           >
             ← return to catalog ledger
