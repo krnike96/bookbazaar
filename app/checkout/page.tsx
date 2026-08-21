@@ -8,6 +8,8 @@ import { useApp } from '../lib/AppContext';
 import { fetchGraphQL } from '../lib/graphqlClient';
 import { usePincodeVerifier } from '../lib/usePincodeVerifier';
 import AddressFormModal, { Address } from '../components/AddressFormModal';
+import { ROUTES, PINCODE_LENGTH, PHONE_NUMBER_LENGTH } from '../lib/constants';
+import { formatPrice } from '../lib/utils';
 
 interface CartItem {
   id: string;
@@ -77,7 +79,7 @@ export default function CheckoutPage() {
   // Redirect admin users away from checkout
   useEffect(() => {
     if (!authLoading && user?.role === 'ADMIN') {
-      router.push('/');
+      router.push(ROUTES.HOME);
     }
   }, [user, authLoading, router]);
 
@@ -221,9 +223,9 @@ export default function CheckoutPage() {
 
   // --- Pincode verification for checkout form ---
   const handlePincodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+    const value = e.target.value.replace(/\D/g, '').slice(0, PINCODE_LENGTH);
     setPostalCode(value);
-    if (value.length < 6) {
+    if (value.length < PINCODE_LENGTH) {
       if (!defaultAddress) setCity('');
       setPincodeError(null);
       return;
@@ -233,13 +235,13 @@ export default function CheckoutPage() {
 
   // --- Phone validation ---
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value.replace(/\D/g, '').slice(0, 10);
+    const value = e.target.value.replace(/\D/g, '').slice(0, PHONE_NUMBER_LENGTH);
     setPhone(value);
 
     if (value.length === 0) {
       setPhoneError(null);
-    } else if (value.length !== 10) {
-      setPhoneError('Phone number must be exactly 10 digits.');
+    } else if (value.length !== PHONE_NUMBER_LENGTH) {
+      setPhoneError(`Phone number must be exactly ${PHONE_NUMBER_LENGTH} digits.`);
     } else {
       setPhoneError(null);
     }
@@ -264,12 +266,12 @@ export default function CheckoutPage() {
       alert('Please enter a city.');
       return;
     }
-    if (postalCode.length !== 6) {
-      setPincodeError('Please enter a valid 6-digit PIN code.');
+    if (postalCode.length !== PINCODE_LENGTH) {
+      setPincodeError(`Please enter a valid ${PINCODE_LENGTH}-digit PIN code.`);
       return;
     }
-    if (phone.length !== 10) {
-      setPhoneError('Phone number must be exactly 10 digits.');
+    if (phone.length !== PHONE_NUMBER_LENGTH) {
+      setPhoneError(`Phone number must be exactly ${PHONE_NUMBER_LENGTH} digits.`);
       return;
     }
 
@@ -326,7 +328,7 @@ export default function CheckoutPage() {
         });
 
         await refreshSession();
-        router.push('/');
+        router.push(ROUTES.HOME);
       },
       prefill: {
         name: user?.name || 'anonymous collector',
@@ -361,8 +363,8 @@ export default function CheckoutPage() {
     isVerifyingPincode ||
     !!pincodeError ||
     !!phoneError ||
-    phone.length !== 10 ||
-    postalCode.length !== 6 ||
+    phone.length !== PHONE_NUMBER_LENGTH ||
+    postalCode.length !== PINCODE_LENGTH ||
     !address.trim() ||
     !city.trim();
 
@@ -370,7 +372,7 @@ export default function CheckoutPage() {
     <div className="min-h-screen w-full bg-bg-main text-text-primary px-6 py-12 md:py-24 selection:bg-accent-cta selection:text-white">
       <div className="max-w-6xl mx-auto flex flex-col space-y-12">
         <div className="flex flex-col space-y-2 border-b border-border-subtle pb-6 select-none">
-          <Link href="/" className="font-mono text-[0.8rem] text-text-muted hover:text-text-primary transition-editorial w-max mb-2">
+          <Link href={ROUTES.HOME} className="font-mono text-[0.8rem] text-text-muted hover:text-text-primary transition-editorial w-max mb-2">
             ← abort transaction ledger
           </Link>
           <h1 className="font-serif text-3xl font-normal tracking-tight">
@@ -383,7 +385,7 @@ export default function CheckoutPage() {
             <p className="font-serif italic text-[1rem] text-text-muted">
               your basket row register contains zero line elements.
             </p>
-            <Link href="/" className="font-mono text-[0.8rem] text-accent-cta underline mt-4 block">
+            <Link href={ROUTES.HOME} className="font-mono text-[0.8rem] text-accent-cta underline mt-4 block">
               return to book stacks
             </Link>
           </div>
@@ -535,11 +537,11 @@ export default function CheckoutPage() {
                         {item.book.title.toLowerCase()}
                       </p>
                       <p className="font-mono text-[0.7rem] text-text-muted">
-                        qty: {item.quantity} × ${item.book.price.toFixed(2)}
+                        qty: {item.quantity} × {formatPrice(item.book.price)}
                       </p>
                     </div>
                     <span className="font-mono text-text-primary text-right whitespace-nowrap">
-                      ${(item.book.price * item.quantity).toFixed(2)}
+                      {formatPrice(item.book.price * item.quantity)}
                     </span>
                   </div>
                 ))}
@@ -548,7 +550,7 @@ export default function CheckoutPage() {
               <div className="space-y-2 pt-2">
                 <div className="flex justify-between font-mono text-[0.75rem] text-text-muted">
                   <span>subtotal ledger rows:</span>
-                  <span>${totalCost.toFixed(2)}</span>
+                  <span>{formatPrice(totalCost)}</span>
                 </div>
                 <div className="flex justify-between font-mono text-[0.75rem] text-text-muted">
                   <span>courier transit allocation:</span>
@@ -556,7 +558,7 @@ export default function CheckoutPage() {
                 </div>
                 <div className="flex justify-between font-mono text-[0.9rem] text-text-primary font-medium pt-3 border-t border-text-primary">
                   <span>grand summary total:</span>
-                  <span>${totalCost.toFixed(2)}</span>
+                  <span>{formatPrice(totalCost)}</span>
                 </div>
               </div>
 
