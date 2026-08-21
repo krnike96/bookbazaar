@@ -5,6 +5,7 @@ import { SignupInput, LoginInput } from '../sevices/AuthService';
 import { BookService, BookFilters, BookCreateInput, BookUpdateInput } from '../sevices/BookService';
 import { AddressInput, UpdateAddressInput } from '../sevices/AddressService';
 import { OrderStatus } from '../../generated/prisma/enums';
+import { PHONE_NUMBER_REGEX } from '../utils/constants';
 
 /**
  * Complete Book Bazaar GraphQL Schema Definitions
@@ -425,7 +426,7 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication required.');
-      if (!/^\d{10}$/.test(phone)) {
+      if (!PHONE_NUMBER_REGEX.test(phone)) {
         throw new Error('Phone number must be exactly 10 digits.');
       }
       return prisma.user.update({

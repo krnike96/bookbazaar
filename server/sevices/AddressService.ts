@@ -1,6 +1,7 @@
 // server/services/AddressService.ts
 import { prisma } from '../../lib/prisma';
 import { IAddressService } from '../context/types';
+import { DEFAULT_COUNTRY } from '../utils/constants';
 
 export interface AddressInput {
   label?: string;
@@ -86,7 +87,7 @@ export class AddressService implements IAddressService {
         city: input.city,
         state: input.state,
         postalCode: input.postalCode,
-        country: input.country || 'India',
+        country: input.country || DEFAULT_COUNTRY,
         isDefault: shouldBeDefault,
       },
     });
