@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../../lib/AppContext';
 import { fetchGraphQL } from '../../lib/graphqlClient';
+import { ROUTES, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../../lib/constants';
+import { formatDateShort } from '../../lib/utils';
 
 // --- Types ---
 interface User {
@@ -86,8 +88,6 @@ const DELETE_USER = `#graphql
   }
 `;
 
-const DEFAULT_PAGE_SIZE = 10;
-
 export default function AdminUsersPage() {
   const { user, loading: authLoading } = useApp();
   const router = useRouter();
@@ -109,9 +109,9 @@ export default function AdminUsersPage() {
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
-        router.push('/login');
+        router.push(ROUTES.LOGIN);
       } else if (user.role !== 'ADMIN') {
-        router.push('/');
+        router.push(ROUTES.HOME);
       }
     }
   }, [user, authLoading, router]);
@@ -229,7 +229,7 @@ export default function AdminUsersPage() {
         {/* Breadcrumb */}
         <div className="mb-12 select-none">
           <Link
-            href="/"
+            href={ROUTES.HOME}
             className="font-mono text-[0.85rem] text-text-muted hover:text-text-primary transition-editorial"
           >
             ← return to catalog ledger
@@ -333,11 +333,7 @@ export default function AdminUsersPage() {
                       <td className="px-4 py-3 text-text-muted text-[0.75rem]">{usr.phone || '—'}</td>
                       <td className="px-4 py-3 text-text-muted">{usr._count.orders}</td>
                       <td className="px-4 py-3 text-text-muted text-[0.75rem]">
-                        {new Date(usr.createdAt).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
+                        {formatDateShort(usr.createdAt)}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -416,10 +412,9 @@ export default function AdminUsersPage() {
                 className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.85rem] px-2 py-1 outline-none"
                 style={{ borderRadius: '0px' }}
               >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
               </select>
             </div>
           </div>
