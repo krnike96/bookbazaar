@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '../../lib/AppContext';
 import { fetchGraphQL } from '../../lib/graphqlClient';
+import { ROUTES, ORDER_STATUS_OPTIONS, ORDER_STATUS_COLORS, DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../../lib/constants';
+import { formatPrice, formatDateShort } from '../../lib/utils';
 
 // --- Types ---
 interface OrderItem {
@@ -92,18 +94,6 @@ const UPDATE_ORDER_STATUS = `#graphql
   }
 `;
 
-const statusColorMap: Record<Order['status'], string> = {
-  PENDING: 'text-text-muted',
-  PROCESSING: 'text-accent-cta',
-  SHIPPED: 'text-accent-cta',
-  DELIVERED: 'text-green-700',
-  CANCELLED: 'text-red-600',
-};
-
-const statusOptions: Order['status'][] = ['PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
-
-const DEFAULT_PAGE_SIZE = 10;
-
 export default function AdminOrdersPage() {
   const { user, loading: authLoading } = useApp();
   const router = useRouter();
@@ -124,9 +114,9 @@ export default function AdminOrdersPage() {
   useEffect(() => {
     if (!authLoading) {
       if (!user) {
-        router.push('/login');
+        router.push(ROUTES.LOGIN);
       } else if (user.role !== 'ADMIN') {
-        router.push('/');
+        router.push(ROUTES.HOME);
       }
     }
   }, [user, authLoading, router]);
@@ -244,7 +234,7 @@ export default function AdminOrdersPage() {
               style={{ borderRadius: '0px' }}
             >
               <option value="">all orders</option>
-              {statusOptions.map((s) => (
+              {ORDER_STATUS_OPTIONS.map((s) => (
                 <option key={s} value={s}>
                   {s.toLowerCase()}
                 </option>
@@ -306,18 +296,14 @@ export default function AdminOrdersPage() {
                       <div className="font-serif font-medium">{order.user.name}</div>
                       <div className="text-text-muted text-[0.7rem]">{order.user.email}</div>
                     </td>
-                    <td className="px-4 py-3 font-medium">${order.totalAmount.toFixed(2)}</td>
+                    <td className="px-4 py-3 font-medium">{formatPrice(order.totalAmount)}</td>
                     <td className="px-4 py-3">
-                      <span className={`font-mono text-[0.7rem] uppercase tracking-wider px-2 py-0.5 border ${statusColorMap[order.status]}`}>
+                      <span className={`font-mono text-[0.7rem] uppercase tracking-wider px-2 py-0.5 border ${ORDER_STATUS_COLORS[order.status]}`}>
                         {order.status.toLowerCase()}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-text-muted text-[0.75rem]">
-                      {new Date(order.createdAt).toLocaleDateString('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
+                      {formatDateShort(order.createdAt)}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <select
@@ -327,7 +313,7 @@ export default function AdminOrdersPage() {
                         className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.75rem] px-2 py-1 outline-none"
                         style={{ borderRadius: '0px' }}
                       >
-                        {statusOptions.map((s) => (
+                        {ORDER_STATUS_OPTIONS.map((s) => (
                           <option key={s} value={s}>
                             {s.toLowerCase()}
                           </option>
@@ -381,10 +367,9 @@ export default function AdminOrdersPage() {
                 className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.85rem] px-2 py-1 outline-none"
                 style={{ borderRadius: '0px' }}
               >
-                <option value={5}>5</option>
-                <option value={10}>10</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
               </select>
             </div>
           </div>
