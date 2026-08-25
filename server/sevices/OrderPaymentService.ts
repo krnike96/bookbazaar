@@ -221,7 +221,7 @@ export class OrderPaymentService implements IOrderPaymentService {
       }
     }
 
-    const [items, total] = await Promise.all([
+    const [items, total] = await prisma.$transaction([
       prisma.order.findMany({
         where,
         include: {
@@ -260,7 +260,7 @@ export class OrderPaymentService implements IOrderPaymentService {
   }
 
   async getDashboardStats(): Promise<{ totalUsers: number; totalOrders: number; totalBooks: number; totalRevenue: number }> {
-    const [totalUsers, totalOrders, totalBooks, revenueResult] = await Promise.all([
+    const [totalUsers, totalOrders, totalBooks, revenueResult] = await prisma.$transaction([
       prisma.user.count(),
       prisma.order.count(),
       prisma.book.count(),

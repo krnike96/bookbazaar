@@ -139,7 +139,7 @@ export class AuthService implements IAuthService {
       }
     }
 
-    const [items, total] = await Promise.all([
+    const [items, total] = await prisma.$transaction([
       prisma.user.findMany({
         select: {
           id: true,

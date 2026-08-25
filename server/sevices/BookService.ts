@@ -104,7 +104,7 @@ export class BookService implements IBookService {
       }
     }
 
-    const [items, total] = await Promise.all([
+    const [items, total] = await prisma.$transaction([
       prisma.book.findMany({
         where: whereClause,
         include: { category: true },
