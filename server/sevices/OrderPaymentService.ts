@@ -117,6 +117,10 @@ export class OrderPaymentService implements IOrderPaymentService {
       throw new Error('Order not found.');
     }
 
+    if (order.userId !== userId) {
+      throw new Error('Order not found.');
+    }
+
     if (order.status !== OrderStatus.PENDING) {
       return order;
     }

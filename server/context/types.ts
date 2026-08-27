@@ -54,10 +54,10 @@ export interface IOrderPaymentService {
 
 export interface IAddressService {
   getUserAddresses(userId: string): Promise<unknown[]>;
-  getAddressById(id: string): Promise<unknown>;
+  getAddressById(id: string, userId: string): Promise<unknown>;
   createAddress(userId: string, input: AddressInput): Promise<unknown>;
-  updateAddress(id: string, input: UpdateAddressInput): Promise<unknown>;
-  deleteAddress(id: string): Promise<unknown>;
+  updateAddress(id: string, userId: string, input: UpdateAddressInput): Promise<unknown>;
+  deleteAddress(id: string, userId: string): Promise<unknown>;
   setDefaultAddress(userId: string, id: string): Promise<unknown>;
 }
 

@@ -43,7 +43,7 @@ export class AddressService implements IAddressService {
   /**
    * Get a specific address by ID
    */
-  async getAddressById(id: string): Promise<unknown> {
+  async getAddressById(id: string, userId: string): Promise<unknown> {
     if (!id) throw new Error('Address ID is required.');
 
     const address = await prisma.address.findUnique({
@@ -51,6 +51,10 @@ export class AddressService implements IAddressService {
     });
 
     if (!address) {
+      throw new Error(`Address with id '${id}' not found.`);
+    }
+
+    if (address.userId !== userId) {
       throw new Error(`Address with id '${id}' not found.`);
     }
 
@@ -96,7 +100,7 @@ export class AddressService implements IAddressService {
   /**
    * Update an existing address
    */
-  async updateAddress(id: string, input: UpdateAddressInput): Promise<unknown> {
+  async updateAddress(id: string, userId: string, input: UpdateAddressInput): Promise<unknown> {
     if (!id) throw new Error('Address ID is required.');
 
     // Verify address exists
@@ -105,6 +109,10 @@ export class AddressService implements IAddressService {
     });
 
     if (!existingAddress) {
+      throw new Error(`Address with id '${id}' not found.`);
+    }
+
+    if (existingAddress.userId !== userId) {
       throw new Error(`Address with id '${id}' not found.`);
     }
 
@@ -138,7 +146,7 @@ export class AddressService implements IAddressService {
   /**
    * Delete an address
    */
-  async deleteAddress(id: string): Promise<unknown> {
+  async deleteAddress(id: string, userId: string): Promise<unknown> {
     if (!id) throw new Error('Address ID is required.');
 
     // Verify address exists
@@ -147,6 +155,10 @@ export class AddressService implements IAddressService {
     });
 
     if (!existingAddress) {
+      throw new Error(`Address with id '${id}' not found.`);
+    }
+
+    if (existingAddress.userId !== userId) {
       throw new Error(`Address with id '${id}' not found.`);
     }
 

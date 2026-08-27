@@ -345,7 +345,7 @@ export const resolvers = {
 
     address: async (_parent: unknown, { id }: { id: string }, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication required.');
-      return context.services.address.getAddressById(id);
+      return context.services.address.getAddressById(id, context.userId);
     },
 
     // Admin queries
@@ -550,7 +550,7 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication required.');
-      return context.services.address.updateAddress(id, input);
+      return context.services.address.updateAddress(id, context.userId, input);
     },
 
     deleteAddress: async (
@@ -559,7 +559,7 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication required.');
-      return context.services.address.deleteAddress(id);
+      return context.services.address.deleteAddress(id, context.userId);
     },
 
     setDefaultAddress: async (

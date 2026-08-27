@@ -97,10 +97,13 @@ export class CartService implements ICartService {
     // 1. Locate current line item entry
     const cartItem = await prisma.cartItem.findUnique({
       where: { id: itemId },
-      include: { book: true },
+      include: { book: true, cart: true },
     });
 
     if (!cartItem) throw new Error('The target cart line item could not be located.');
+    if (cartItem.cart.userId !== userId) {
+      throw new Error('The target cart line item could not be located.');
+    }
 
     // 2. Bound check stock ceilings
     if (cartItem.book.stock < quantity) {
@@ -122,8 +125,14 @@ export class CartService implements ICartService {
   async removeItem(userId: string, itemId: string): Promise<unknown> {
     if (!userId) throw new Error('Authentication is required to drop cart items.');
 
-    const cartItem = await prisma.cartItem.findUnique({ where: { id: itemId } });
+    const cartItem = await prisma.cartItem.findUnique({
+      where: { id: itemId },
+      include: { cart: true },
+    });
     if (!cartItem) throw new Error('The target cart line item does not exist.');
+    if (cartItem.cart.userId !== userId) {
+      throw new Error('The target cart line item does not exist.');
+    }
 
     await prisma.cartItem.delete({
       where: { id: itemId },
