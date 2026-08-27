@@ -100,7 +100,12 @@ model Order {
   user          User        @relation(fields: [userId], references: [id])
   totalAmount   Float
   status        OrderStatus @default(PENDING)
-  
+
+  shippingAddressLine1 String?
+  shippingCity         String?
+  shippingPostalCode   String?
+  contactPhone         String?
+
   items         OrderItem[]
   payment       Payment?
 

@@ -128,6 +128,10 @@ export const typeDefs = `#graphql
     user: User!
     totalAmount: Float!
     status: OrderStatus!
+    shippingAddressLine1: String
+    shippingCity: String
+    shippingPostalCode: String
+    contactPhone: String
     items: [OrderItem!]!
     payment: Payment
     createdAt: DateTime!
@@ -483,7 +487,11 @@ export const resolvers = {
     },
 
     // --- Order Mutations (admin block) ---
-    createOrder: async (_parent: unknown, args: unknown, context: GraphQLContext) => {
+    createOrder: async (
+      _parent: unknown,
+      args: { address: string; city: string; postalCode: string; phone: string },
+      context: GraphQLContext
+    ) => {
       if (!context.userId) throw new Error('Authentication is required to execute checkout.');
       if (context.userRole === 'ADMIN') throw new Error('Admin accounts cannot place orders.');
       return context.services.orderPayment.createOrder(context.userId, args);

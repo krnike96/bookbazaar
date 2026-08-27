@@ -30,7 +30,10 @@ export class OrderPaymentService implements IOrderPaymentService {
   /**
    * Phase 1: Initiate Checkout.
    */
-  async createOrder(userId: string): Promise<unknown> {
+  async createOrder(
+    userId: string,
+    checkoutData: { address: string; city: string; postalCode: string; phone: string }
+  ): Promise<unknown> {
     if (!userId) throw new Error('Authentication is required to execute a checkout.');
 
     const cart = await prisma.cart.findUnique({
@@ -61,6 +64,10 @@ export class OrderPaymentService implements IOrderPaymentService {
           userId,
           totalAmount,
           status: OrderStatus.PENDING,
+          shippingAddressLine1: checkoutData.address,
+          shippingCity: checkoutData.city,
+          shippingPostalCode: checkoutData.postalCode,
+          contactPhone: checkoutData.phone,
           items: {
             create: cart.items.map(item => ({
               bookId: item.bookId,
