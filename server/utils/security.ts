@@ -3,7 +3,17 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 
 const SALT_ROUNDS = 12; // Production-grade complexity configuration
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback-unsecure-secret-key';
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error(
+      'JWT_SECRET environment variable is not set. Refusing to start without a configured secret.'
+    );
+  }
+  return secret;
+}
+
+const JWT_SECRET = getJwtSecret();
 
 export interface TokenPayload {
   userId: string;
