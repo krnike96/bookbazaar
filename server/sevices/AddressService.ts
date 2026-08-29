@@ -74,27 +74,28 @@ export class AddressService implements IAddressService {
     const addressCount = await prisma.address.count({ where: { userId } });
     const shouldBeDefault = addressCount === 0 || input.label?.toLowerCase() === 'default';
 
-    // If setting this as default, unset any existing default
-    if (shouldBeDefault) {
-      await prisma.address.updateMany({
-        where: { userId, isDefault: true },
-        data: { isDefault: false },
+    const result = await prisma.$transaction(async (tx) => {
+      if (shouldBeDefault) {
+        await tx.address.updateMany({
+          where: { userId, isDefault: true },
+          data: { isDefault: false },
+        });
+      }
+      return tx.address.create({
+        data: {
+          userId,
+          label: input.label,
+          addressLine1: input.addressLine1,
+          addressLine2: input.addressLine2,
+          city: input.city,
+          state: input.state,
+          postalCode: input.postalCode,
+          country: input.country || DEFAULT_COUNTRY,
+          isDefault: shouldBeDefault,
+        },
       });
-    }
-
-    return prisma.address.create({
-      data: {
-        userId,
-        label: input.label,
-        addressLine1: input.addressLine1,
-        addressLine2: input.addressLine2,
-        city: input.city,
-        state: input.state,
-        postalCode: input.postalCode,
-        country: input.country || DEFAULT_COUNTRY,
-        isDefault: shouldBeDefault,
-      },
     });
+    return result;
   }
 
   /**
@@ -116,31 +117,32 @@ export class AddressService implements IAddressService {
       throw new Error(`Address with id '${id}' not found.`);
     }
 
-    // If setting as default, unset any other default for this user
-    if (input.isDefault === true) {
-      await prisma.address.updateMany({
-        where: {
-          userId: existingAddress.userId,
-          isDefault: true,
-          NOT: { id },
+    const result = await prisma.$transaction(async (tx) => {
+      if (input.isDefault === true) {
+        await tx.address.updateMany({
+          where: {
+            userId: existingAddress.userId,
+            isDefault: true,
+            NOT: { id },
+          },
+          data: { isDefault: false },
+        });
+      }
+      return tx.address.update({
+        where: { id },
+        data: {
+          label: input.label,
+          addressLine1: input.addressLine1,
+          addressLine2: input.addressLine2,
+          city: input.city,
+          state: input.state,
+          postalCode: input.postalCode,
+          country: input.country,
+          isDefault: input.isDefault,
         },
-        data: { isDefault: false },
       });
-    }
-
-    return prisma.address.update({
-      where: { id },
-      data: {
-        label: input.label,
-        addressLine1: input.addressLine1,
-        addressLine2: input.addressLine2,
-        city: input.city,
-        state: input.state,
-        postalCode: input.postalCode,
-        country: input.country,
-        isDefault: input.isDefault,
-      },
     });
+    return result;
   }
 
   /**

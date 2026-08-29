@@ -152,40 +152,70 @@ export class OrderPaymentService implements IOrderPaymentService {
       throw new Error('Invalid payment signature.');
     }
 
-    return prisma.$transaction(async (tx) => {
-      await tx.payment.update({
-        where: { id: order.payment!.id },
-        data: {
-          status: PaymentStatus.SUCCESS,
-          razorpayPaymentId,
+    try {
+      return await prisma.$transaction(async (tx) => {
+        await tx.payment.update({
+          where: { id: order.payment!.id },
+          data: {
+            status: PaymentStatus.SUCCESS,
+            razorpayPaymentId,
+          }
+        });
+
+        const updatedOrder = await tx.order.update({
+          where: { id: orderId },
+          data: { status: OrderStatus.PROCESSING },
+          include: { items: { include: { book: true } } }
+        });
+
+        for (const item of updatedOrder.items) {
+          const result = await tx.book.updateMany({
+            where: { id: item.bookId, stock: { gte: item.quantity } },
+            data: { stock: { decrement: item.quantity } }
+          });
+          if (result.count === 0) {
+            throw new Error(`STOCK_CONFLICT:${item.bookId}:${item.book.title}`);
+          }
         }
-      });
 
-      const updatedOrder = await tx.order.update({
-        where: { id: orderId },
-        data: { status: OrderStatus.PROCESSING },
-        include: { items: { include: { book: true } } }
-      });
-
-      for (const item of updatedOrder.items) {
-        await tx.book.update({
-          where: { id: item.bookId },
-          data: { stock: { decrement: item.quantity } }
+        const orderedBookIds = updatedOrder.items.map(item => item.bookId);
+        const cart = await tx.cart.findUnique({
+          where: { userId },
+          select: { id: true }
         });
-      }
+        if (cart) {
+          await tx.cartItem.deleteMany({
+            where: { cartId: cart.id, bookId: { in: orderedBookIds } }
+          });
+        }
 
-      const cart = await tx.cart.findUnique({
-        where: { userId },
-        select: { id: true }
+        return updatedOrder;
       });
-      if (cart) {
-        await tx.cartItem.deleteMany({
-          where: { cartId: cart.id }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('STOCK_CONFLICT:')) {
+        const [, bookId, bookTitle] = err.message.split(':');
+        await prisma.order.update({
+          where: { id: orderId },
+          data: { status: OrderStatus.CANCELLED },
         });
+        await prisma.payment.update({
+          where: { id: order.payment!.id },
+          data: { status: PaymentStatus.FAILED, razorpayPaymentId },
+        });
+        console.error(
+          `[MANUAL REFUND REQUIRED] Order ${orderId} — payment ${razorpayPaymentId} ` +
+          `was captured but stock ran out for "${bookTitle}" (book ${bookId}). ` +
+          `This order has been marked CANCELLED. Refund the customer via the ` +
+          `Razorpay dashboard.`
+        );
+        throw new Error(
+          'Your order could not be completed because an item sold out during ' +
+          'checkout. Your payment will be refunded — please contact support ' +
+          `and reference order ${orderId}.`
+        );
       }
-
-      return updatedOrder;
-    });
+      throw err;
+    }
   }
 
   async getUserOrders(userId: string): Promise<unknown[]> {
