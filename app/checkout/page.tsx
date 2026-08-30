@@ -255,6 +255,17 @@ export default function CheckoutPage() {
   // --- Payment ---
   const totalCost = items.reduce((sum, item) => sum + item.book.price * item.quantity, 0);
 
+  // Helper function to compare cart items by content
+  const cartsAreEqual = (a: CartItem[], b: CartItem[]): boolean => {
+    if (a.length !== b.length) return false;
+    const key = (cartItems: CartItem[]) =>
+      cartItems
+        .map((i) => `${i.book.id}:${i.quantity}`)
+        .sort()
+        .join('|');
+    return key(a) === key(b);
+  };
+
   const handlePaymentPipeline = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -276,6 +287,38 @@ export default function CheckoutPage() {
     }
 
     if (items.length === 0 || !window.Razorpay) return;
+
+    // Re-fetch the live cart to confirm it still matches what's displayed
+    // before charging anything — the cart is shared across tabs/sessions,
+    // so it may have changed since this page loaded.
+    const freshCartQuery = `#graphql
+      query RecheckCartBeforePayment {
+        getCart {
+          id
+          items {
+            id
+            quantity
+            book {
+              id
+              title
+              author
+              price
+            }
+          }
+        }
+      }
+    `;
+    const { data: freshCartData } = await fetchGraphQL<CheckoutCartResponse>(freshCartQuery);
+    const freshItems = freshCartData?.getCart?.items ?? [];
+
+    if (!cartsAreEqual(items, freshItems)) {
+      setItems(freshItems);
+      alert(
+        'Your cart changed since you opened this page (possibly in another tab). ' +
+        'The order summary has been updated — please review the new total and click "Pay" again to continue.'
+      );
+      return;
+    }
 
     setProcessing(true);
 
