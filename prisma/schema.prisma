@@ -72,6 +72,9 @@ model Book {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   @@unique([title, author])
+  @@index([categoryId])
+  @@index([price])
+  @@index([createdAt])
 }
 
 model Cart {
@@ -111,6 +114,10 @@ model Order {
 
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
 }
 
 model OrderItem {
@@ -151,4 +158,6 @@ model Address {
   isDefault   Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([userId, isDefault])
 }

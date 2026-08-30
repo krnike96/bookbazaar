@@ -110,7 +110,7 @@ export class BookService implements IBookService {
         include: { category: true },
         orderBy,
         skip: skip || 0,
-        take: take || 10,
+        take: Math.min(Math.max(take || 10, 1), 100),
       }),
       prisma.book.count({ where: whereClause }),
     ]);

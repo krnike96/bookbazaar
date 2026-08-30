@@ -158,7 +158,7 @@ export class AuthService implements IAuthService {
         },
         orderBy,
         skip: skip || 0,
-        take: take || 10,
+        take: Math.min(Math.max(take || 10, 1), 100),
       }),
       prisma.user.count(),
     ]);

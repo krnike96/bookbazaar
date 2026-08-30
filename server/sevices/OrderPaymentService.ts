@@ -272,7 +272,7 @@ export class OrderPaymentService implements IOrderPaymentService {
         },
         orderBy,
         skip: skip || 0,
-        take: take || 10,
+        take: Math.min(Math.max(take || 10, 1), 100),
       }),
       prisma.order.count({ where }),
     ]);
