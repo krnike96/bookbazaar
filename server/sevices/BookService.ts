@@ -205,12 +205,14 @@ export class BookService implements IBookService {
       }
     }
 
-    if (input.title && input.author) {
+    if (input.title !== undefined || input.author !== undefined) {
+      const effectiveTitle = input.title ?? existingBook.title;
+      const effectiveAuthor = input.author ?? existingBook.author;
       const conflict = await prisma.book.findUnique({
-        where: { title_author: { title: input.title, author: input.author } },
+        where: { title_author: { title: effectiveTitle, author: effectiveAuthor } },
       });
       if (conflict && conflict.id !== id) {
-        throw new Error(`Another book with title "${input.title}" and author "${input.author}" already exists.`);
+        throw new Error(`Another book with title "${effectiveTitle}" and author "${effectiveAuthor}" already exists.`);
       }
     }
 

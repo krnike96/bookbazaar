@@ -124,7 +124,7 @@ export default function BookGrid() {
     if (!user) {
       setAuthErrorBookId(bookId);
       setTimeout(() => {
-        setAuthErrorBookId(null);
+        setAuthErrorBookId((current) => (current === bookId ? null : current));
       }, 1500);
       return;
     }
