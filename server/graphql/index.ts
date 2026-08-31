@@ -3,6 +3,7 @@ import { prisma } from '../../lib/prisma';
 import { GraphQLContext } from '../context/types';
 import { SignupInput, LoginInput } from '../sevices/AuthService';
 import { BookService, BookFilters, BookCreateInput, BookUpdateInput } from '../sevices/BookService';
+import { OrderPaymentService } from '../sevices/OrderPaymentService';
 import { AddressInput, UpdateAddressInput } from '../sevices/AddressService';
 import { OrderStatus } from '../../generated/prisma/enums';
 import { PHONE_NUMBER_REGEX } from '../utils/constants';
@@ -235,7 +236,7 @@ export const typeDefs = `#graphql
   type Query {
     healthCheck: String!
     me: User
-    books(filters: BookFiltersInput): [Book!]!
+    books(filters: BookFiltersInput, skip: Int, take: Int): [Book!]!
     book(id: ID!): Book!
     categories: [Category!]!
     getCart: Cart!
@@ -259,6 +260,7 @@ export const typeDefs = `#graphql
       take: Int
       sortField: String
       sortOrder: SortOrder
+      search: String
     ): AdminOrdersResult!
     adminUsers(
       skip: Int
@@ -320,8 +322,12 @@ export const resolvers = {
       });
     },
 
-    books: async (_parent: unknown, { filters }: { filters?: BookFilters }, context: GraphQLContext) => {
-      return context.services.book.findMany(filters || {});
+    books: async (
+      _parent: unknown,
+      { filters, skip, take }: { filters?: BookFilters; skip?: number; take?: number },
+      context: GraphQLContext
+    ) => {
+      return (context.services.book as BookService).findMany(filters || {}, skip, take);
     },
 
     book: async (_parent: unknown, { id }: { id: string }, context: GraphQLContext) => {
@@ -382,12 +388,12 @@ export const resolvers = {
 
     adminOrders: async (
       _parent: unknown,
-      { status, skip, take, sortField, sortOrder }: { status?: OrderStatus; skip?: number; take?: number; sortField?: string; sortOrder?: 'asc' | 'desc' },
+      { status, skip, take, sortField, sortOrder, search }: { status?: OrderStatus; skip?: number; take?: number; sortField?: string; sortOrder?: 'asc' | 'desc'; search?: string },
       context: GraphQLContext
     ) => {
       if (!context.userId) throw new Error('Authentication required.');
       if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
-      const result = await context.services.orderPayment.getAllOrdersAdmin(status, skip, take, sortField, sortOrder);
+      const result = await (context.services.orderPayment as OrderPaymentService).getAllOrdersAdmin(status, skip, take, sortField, sortOrder, search);
       return {
         items: result.items,
         totalCount: result.total,

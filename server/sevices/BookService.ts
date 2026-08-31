@@ -36,7 +36,7 @@ export class BookService implements IBookService {
    * Retrieves a filtered selection of books from the inventory,
    * with optional sorting.
    */
-  async findMany(filters: BookFilters = {}): Promise<unknown[]> {
+  async findMany(filters: BookFilters = {}, skip?: number, take?: number): Promise<unknown[]> {
     const { categoryId, search, sort } = filters;
 
     const whereClause: Prisma.BookWhereInput = {};
@@ -65,6 +65,8 @@ export class BookService implements IBookService {
       where: whereClause,
       include: { category: true },
       orderBy,
+      skip: skip || 0,
+      take: Math.min(Math.max(take || 12, 1), 60),
     });
   }
 
