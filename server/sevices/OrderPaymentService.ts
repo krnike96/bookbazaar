@@ -248,9 +248,21 @@ export class OrderPaymentService implements IOrderPaymentService {
     skip?: number,
     take?: number,
     sortField?: string,
-    sortOrder?: 'asc' | 'desc' | 'ASC' | 'DESC'
+    sortOrder?: 'asc' | 'desc' | 'ASC' | 'DESC',
+    search?: string
   ): Promise<{ items: unknown[]; total: number }> {
-    const where = status ? { status } : {};
+    const where: Prisma.OrderWhereInput = {
+      ...(status ? { status } : {}),
+      ...(search
+        ? {
+            OR: [
+              { id: { contains: search, mode: 'insensitive' } },
+              { user: { name: { contains: search, mode: 'insensitive' } } },
+              { user: { email: { contains: search, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
 
     // Build orderBy – convert sortOrder to lowercase if uppercase
     let orderBy: Prisma.OrderOrderByWithRelationInput = { createdAt: 'desc' };
