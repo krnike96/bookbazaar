@@ -50,6 +50,7 @@ const GET_ADMIN_ORDERS = `#graphql
     $take: Int
     $sortField: String
     $sortOrder: SortOrder
+    $search: String
   ) {
     adminOrders(
       status: $status
@@ -57,6 +58,7 @@ const GET_ADMIN_ORDERS = `#graphql
       take: $take
       sortField: $sortField
       sortOrder: $sortOrder
+      search: $search
     ) {
       items {
         id
@@ -101,14 +103,27 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
 
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [sortField, setSortField] = useState<string>('createdAt');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchInput), 400);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [debouncedSearch]);
 
   // RBAC: redirect if not admin
   useEffect(() => {
@@ -132,6 +147,7 @@ export default function AdminOrdersPage() {
       sortOrder: sortOrder.toUpperCase(), // convert to uppercase for GraphQL enum
     };
     if (statusFilter) variables.status = statusFilter;
+    if (debouncedSearch) variables.search = debouncedSearch;
 
     const { data, errors } = await fetchGraphQL<AdminOrdersResponse>(GET_ADMIN_ORDERS, variables);
     if (errors) {
@@ -141,7 +157,8 @@ export default function AdminOrdersPage() {
       setTotalCount(data.adminOrders.totalCount);
     }
     setLoading(false);
-  }, [page, pageSize, sortField, sortOrder, statusFilter]);
+    setInitialLoading(false);
+  }, [page, pageSize, sortField, sortOrder, statusFilter, debouncedSearch]);
 
   useEffect(() => {
     if (user && user.role === 'ADMIN') {
@@ -190,7 +207,7 @@ export default function AdminOrdersPage() {
   };
 
   // Loading & auth
-  if (authLoading || loading) {
+  if (authLoading || initialLoading) {
     return (
       <div className="min-h-screen bg-bg-main flex items-center justify-center font-mono text-[0.85rem] text-text-muted animate-pulse">
         loading order ledger...
@@ -225,21 +242,36 @@ export default function AdminOrdersPage() {
               oversee and update the status of customer orders.
             </p>
           </div>
-          <div className="flex items-center gap-4">
-            <label className="font-mono text-[0.75rem] text-text-muted uppercase">filter by status</label>
-            <select
-              value={statusFilter}
-              onChange={handleFilterChange}
-              className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.85rem] px-3 py-1.5 outline-none"
+          <div className="flex flex-wrap items-center gap-4">
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="search by order ID, name, or email..."
+              className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.85rem] px-3 py-1.5 outline-none placeholder:text-text-muted w-64 md:w-80"
               style={{ borderRadius: '0px' }}
-            >
-              <option value="">all orders</option>
-              {ORDER_STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>
-                  {s.toLowerCase()}
-                </option>
-              ))}
-            </select>
+            />
+            {loading && (
+              <span className="font-mono text-[0.7rem] text-text-muted animate-pulse">
+                updating...
+              </span>
+            )}
+            <div className="flex items-center gap-2">
+              <label className="font-mono text-[0.75rem] text-text-muted uppercase">filter by status</label>
+              <select
+                value={statusFilter}
+                onChange={handleFilterChange}
+                className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.85rem] px-3 py-1.5 outline-none"
+                style={{ borderRadius: '0px' }}
+              >
+                <option value="">all orders</option>
+                {ORDER_STATUS_OPTIONS.map((s) => (
+                  <option key={s} value={s}>
+                    {s.toLowerCase()}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -258,7 +290,7 @@ export default function AdminOrdersPage() {
             </p>
           </div>
         ) : (
-          <div className="border border-border-subtle overflow-x-auto">
+          <div className={`border border-border-subtle overflow-x-auto transition-opacity ${loading ? 'opacity-50' : 'opacity-100'}`}>
             <table className="w-full text-left font-mono text-[0.85rem]">
               <thead className="bg-border-subtle text-text-muted uppercase text-[0.7rem] tracking-wider">
                 <tr>
