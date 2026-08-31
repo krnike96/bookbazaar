@@ -233,6 +233,29 @@ export class BookService implements IBookService {
     });
   }
 
+  async bulkAdjustStock(bookIds: string[], delta: number): Promise<unknown[]> {
+    if (!bookIds || bookIds.length === 0) throw new Error('Book IDs are required.');
+
+    const books = await prisma.book.findMany({
+      where: { id: { in: bookIds } },
+      select: { id: true, stock: true },
+    });
+
+    await prisma.$transaction(
+      books.map((book) =>
+        prisma.book.update({
+          where: { id: book.id },
+          data: { stock: Math.max(0, book.stock + delta) },
+        })
+      )
+    );
+
+    return prisma.book.findMany({
+      where: { id: { in: bookIds } },
+      include: { category: true },
+    });
+  }
+
   /**
    * Deletes a book by ID.
    */

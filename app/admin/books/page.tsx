@@ -122,6 +122,15 @@ const DELETE_BOOK_MUTATION = `#graphql
   }
 `;
 
+const BULK_ADJUST_STOCK = `#graphql
+  mutation BulkAdjustStock($bookIds: [ID!]!, $delta: Int!) {
+    bulkAdjustStock(bookIds: $bookIds, delta: $delta) {
+      id
+      stock
+    }
+  }
+`;
+
 export default function AdminBooksPage() {
   const { user, loading: authLoading } = useApp();
   const router = useRouter();
@@ -131,6 +140,10 @@ export default function AdminBooksPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDelta, setBulkDelta] = useState<string>('');
+  const [bulkAdjusting, setBulkAdjusting] = useState(false);
 
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -168,6 +181,7 @@ export default function AdminBooksPage() {
   const fetchBooks = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setSelectedIds(new Set());
 
     const filters: any = {};
     if (filterCategoryId) filters.categoryId = filterCategoryId;
@@ -316,16 +330,52 @@ export default function AdminBooksPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this book? This action cannot be undone.')) {
-      return;
-    }
-
+    if (!confirm('Are you sure you want to delete this book?')) return;
     const { errors } = await fetchGraphQL(DELETE_BOOK_MUTATION, { id });
     if (errors) {
-      alert(`Delete failed: ${errors[0].message}`);
+      alert(`Failed to delete book: ${errors[0].message}`);
+    } else {
+      fetchBooks();
+    }
+  };
+
+  // --- Selection and Bulk Stock Adjust ---
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.checked) {
+      setSelectedIds(new Set(books.map((b) => b.id)));
+    } else {
+      setSelectedIds(new Set());
+    }
+  };
+
+  const handleToggleSelectBook = (bookId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(bookId)) {
+        next.delete(bookId);
+      } else {
+        next.add(bookId);
+      }
+      return next;
+    });
+  };
+
+  const handleBulkStockAdjust = async () => {
+    const delta = parseInt(bulkDelta, 10);
+    if (!Number.isFinite(delta) || selectedIds.size === 0) return;
+    setBulkAdjusting(true);
+    const { errors } = await fetchGraphQL(BULK_ADJUST_STOCK, {
+      bookIds: Array.from(selectedIds),
+      delta,
+    });
+    if (errors) {
+      alert(`Failed to adjust stock: ${errors[0].message}`);
     } else {
       await fetchBooks();
+      setSelectedIds(new Set());
+      setBulkDelta('');
     }
+    setBulkAdjusting(false);
   };
 
   // --- Pagination controls ---
@@ -430,6 +480,37 @@ export default function AdminBooksPage() {
           </div>
         )}
 
+        {/* Bulk Action Bar */}
+        {selectedIds.size > 0 && (
+          <div className="flex flex-wrap items-center gap-4 mb-6 p-3 border border-border-subtle bg-bg-main select-none">
+            <span className="font-mono text-[0.8rem] text-text-muted">
+              {selectedIds.size} book{selectedIds.size === 1 ? '' : 's'} selected
+            </span>
+            <input
+              type="number"
+              value={bulkDelta}
+              onChange={(e) => setBulkDelta(e.target.value)}
+              placeholder="+/- stock"
+              className="bg-transparent border border-border-subtle text-text-primary font-mono text-[0.8rem] px-2 py-1 outline-none w-28"
+              style={{ borderRadius: '0px' }}
+            />
+            <button
+              onClick={handleBulkStockAdjust}
+              disabled={!bulkDelta || bulkAdjusting}
+              className="font-mono text-[0.8rem] uppercase border border-text-primary text-text-primary px-4 py-1 hover:bg-border-subtle transition-editorial cursor-pointer disabled:opacity-50"
+              style={{ borderRadius: '0px' }}
+            >
+              {bulkAdjusting ? 'applying...' : 'apply'}
+            </button>
+            <button
+              onClick={() => setSelectedIds(new Set())}
+              className="font-mono text-[0.8rem] text-text-muted hover:text-text-primary transition-editorial cursor-pointer"
+            >
+              clear selection
+            </button>
+          </div>
+        )}
+
         {/* Book table */}
         {books.length === 0 ? (
           <div className="py-16 text-center border border-dashed border-border-subtle">
@@ -442,6 +523,14 @@ export default function AdminBooksPage() {
             <table className="w-full text-left font-mono text-[0.85rem]">
               <thead className="bg-border-subtle text-text-muted uppercase text-[0.7rem] tracking-wider">
                 <tr>
+                  <th className="px-4 py-3 font-normal w-10">
+                    <input
+                      type="checkbox"
+                      checked={books.length > 0 && books.every((b) => selectedIds.has(b.id))}
+                      onChange={handleSelectAll}
+                      className="cursor-pointer accent-text-primary"
+                    />
+                  </th>
                   <th
                     className="px-4 py-3 font-normal cursor-pointer hover:text-text-primary"
                     onClick={() => handleSort('title')}
@@ -482,6 +571,14 @@ export default function AdminBooksPage() {
                     key={book.id}
                     className={`border-b border-border-subtle ${idx % 2 === 0 ? 'bg-bg-main' : 'bg-[#f8f6f2]'}`}
                   >
+                    <td className="px-4 py-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(book.id)}
+                        onChange={() => handleToggleSelectBook(book.id)}
+                        className="cursor-pointer accent-text-primary"
+                      />
+                    </td>
                     <td className="px-4 py-3 font-serif font-medium">{book.title}</td>
                     <td className="px-4 py-3 text-text-muted">{book.author.toLowerCase()}</td>
                     <td className="px-4 py-3">{formatPrice(book.price)}</td>

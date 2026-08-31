@@ -283,6 +283,7 @@ export const typeDefs = `#graphql
     verifyPayment(orderId: ID!, razorpayPaymentId: String!, razorpaySignature: String!): Order!
     createBook(input: BookCreateInput!): Book!
     updateBook(id: ID!, input: BookUpdateInput!): Book!
+    bulkAdjustStock(bookIds: [ID!]!, delta: Int!): [Book!]!
     deleteBook(id: ID!): Book!
     createAddress(input: AddressInput!): Address!
     updateAddress(id: ID!, input: UpdateAddressInput!): Address!
@@ -537,6 +538,16 @@ export const resolvers = {
       if (!context.userId) throw new Error('Authentication required.');
       if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
       return context.services.book.update(id, input);
+    },
+
+    bulkAdjustStock: async (
+      _parent: unknown,
+      { bookIds, delta }: { bookIds: string[]; delta: number },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return (context.services.book as BookService).bulkAdjustStock(bookIds, delta);
     },
 
     deleteBook: async (
