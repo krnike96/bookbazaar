@@ -96,6 +96,15 @@ const UPDATE_ORDER_STATUS = `#graphql
   }
 `;
 
+const BULK_UPDATE_ORDER_STATUS = `#graphql
+  mutation BulkUpdateOrderStatus($orderIds: [ID!]!, $status: OrderStatus!) {
+    bulkUpdateOrderStatus(orderIds: $orderIds, status: $status) {
+      id
+      status
+    }
+  }
+`;
+
 export default function AdminOrdersPage() {
   const { user, loading: authLoading } = useApp();
   const router = useRouter();
@@ -107,6 +116,10 @@ export default function AdminOrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState<string>('');
+  const [bulkUpdating, setBulkUpdating] = useState(false);
 
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -140,6 +153,7 @@ export default function AdminOrdersPage() {
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setSelectedIds(new Set());
     const variables: any = {
       skip: page * pageSize,
       take: pageSize,
@@ -182,6 +196,44 @@ export default function AdminOrdersPage() {
       await fetchOrders();
     }
     setUpdatingId(null);
+  };
+
+  // Selection handlers
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.checked) {
+      setSelectedIds(new Set(orders.map((o) => o.id)));
+    } else {
+      setSelectedIds(new Set());
+    }
+  };
+
+  const handleToggleSelectOrder = (orderId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(orderId)) {
+        next.delete(orderId);
+      } else {
+        next.add(orderId);
+      }
+      return next;
+    });
+  };
+
+  const handleBulkStatusUpdate = async () => {
+    if (!bulkStatus || selectedIds.size === 0) return;
+    setBulkUpdating(true);
+    const { errors } = await fetchGraphQL(BULK_UPDATE_ORDER_STATUS, {
+      orderIds: Array.from(selectedIds),
+      status: bulkStatus,
+    });
+    if (errors) {
+      alert(`Failed to update orders: ${errors[0].message}`);
+    } else {
+      await fetchOrders();
+      setSelectedIds(new Set());
+      setBulkStatus('');
+    }
+    setBulkUpdating(false);
   };
 
   // Pagination controls
@@ -282,6 +334,42 @@ export default function AdminOrdersPage() {
           </div>
         )}
 
+        {/* Bulk Action Bar */}
+        {selectedIds.size > 0 && (
+          <div className="flex flex-wrap items-center gap-4 mb-6 p-3 border border-border-subtle bg-bg-main select-none">
+            <span className="font-mono text-[0.8rem] text-text-muted">
+              {selectedIds.size} order{selectedIds.size === 1 ? '' : 's'} selected
+            </span>
+            <select
+              value={bulkStatus}
+              onChange={(e) => setBulkStatus(e.target.value)}
+              className="bg-transparent border border-border-subtle focus:border-text-primary text-text-primary font-mono text-[0.8rem] px-2 py-1 outline-none cursor-pointer"
+              style={{ borderRadius: '0px' }}
+            >
+              <option value="">set status to...</option>
+              {ORDER_STATUS_OPTIONS.map((s) => (
+                <option key={s} value={s}>
+                  {s.toLowerCase()}
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={handleBulkStatusUpdate}
+              disabled={!bulkStatus || bulkUpdating}
+              className="font-mono text-[0.8rem] uppercase border border-text-primary text-text-primary px-4 py-1 hover:bg-border-subtle transition-editorial cursor-pointer disabled:opacity-50"
+              style={{ borderRadius: '0px' }}
+            >
+              {bulkUpdating ? 'updating...' : 'apply'}
+            </button>
+            <button
+              onClick={() => setSelectedIds(new Set())}
+              className="font-mono text-[0.8rem] text-text-muted hover:text-text-primary transition-editorial cursor-pointer"
+            >
+              clear selection
+            </button>
+          </div>
+        )}
+
         {/* Orders table */}
         {orders.length === 0 ? (
           <div className="py-16 text-center border border-dashed border-border-subtle">
@@ -294,6 +382,14 @@ export default function AdminOrdersPage() {
             <table className="w-full text-left font-mono text-[0.85rem]">
               <thead className="bg-border-subtle text-text-muted uppercase text-[0.7rem] tracking-wider">
                 <tr>
+                  <th className="px-4 py-3 font-normal w-10">
+                    <input
+                      type="checkbox"
+                      checked={orders.length > 0 && orders.every((o) => selectedIds.has(o.id))}
+                      onChange={handleSelectAll}
+                      className="cursor-pointer accent-text-primary"
+                    />
+                  </th>
                   <th className="px-4 py-3 font-normal">order id</th>
                   <th className="px-4 py-3 font-normal">customer</th>
                   <th
@@ -323,6 +419,14 @@ export default function AdminOrdersPage() {
                     key={order.id}
                     className={`border-b border-border-subtle ${idx % 2 === 0 ? 'bg-bg-main' : 'bg-[#f8f6f2]'}`}
                   >
+                    <td className="px-4 py-3 w-10">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(order.id)}
+                        onChange={() => handleToggleSelectOrder(order.id)}
+                        className="cursor-pointer accent-text-primary"
+                      />
+                    </td>
                     <td className="px-4 py-3 text-text-muted text-[0.7rem]">{order.id.slice(0, 8)}</td>
                     <td className="px-4 py-3">
                       <div className="font-serif font-medium">{order.user.name}</div>

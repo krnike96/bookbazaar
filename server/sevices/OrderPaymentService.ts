@@ -312,6 +312,25 @@ export class OrderPaymentService implements IOrderPaymentService {
     });
   }
 
+  async bulkUpdateOrderStatus(orderIds: string[], status: OrderStatus): Promise<unknown[]> {
+    if (!orderIds || orderIds.length === 0) throw new Error('Order IDs are required.');
+    if (!status) throw new Error('Order status is required.');
+
+    await prisma.order.updateMany({
+      where: { id: { in: orderIds } },
+      data: { status },
+    });
+
+    return prisma.order.findMany({
+      where: { id: { in: orderIds } },
+      include: {
+        user: true,
+        items: { include: { book: true } },
+        payment: true,
+      },
+    });
+  }
+
   async getDashboardStats(): Promise<{ totalUsers: number; totalOrders: number; totalBooks: number; totalRevenue: number }> {
     const [totalUsers, totalOrders, totalBooks, revenueResult] = await prisma.$transaction([
       prisma.user.count(),

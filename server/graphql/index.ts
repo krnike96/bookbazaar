@@ -289,6 +289,7 @@ export const typeDefs = `#graphql
     deleteAddress(id: ID!): Address!
     setDefaultAddress(id: ID!): Address!
     updateOrderStatus(id: ID!, status: OrderStatus!): Order!
+    bulkUpdateOrderStatus(orderIds: [ID!]!, status: OrderStatus!): [Order!]!
     # Admin user & category mutations
     updateUserRole(id: ID!, role: Role!): User!
     deleteUser(id: ID!): User!
@@ -594,6 +595,16 @@ export const resolvers = {
       if (!context.userId) throw new Error('Authentication required.');
       if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
       return context.services.orderPayment.updateOrderStatus(id, status);
+    },
+
+    bulkUpdateOrderStatus: async (
+      _parent: unknown,
+      { orderIds, status }: { orderIds: string[]; status: OrderStatus },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      if (context.userRole !== 'ADMIN') throw new Error('Admin privileges required.');
+      return (context.services.orderPayment as OrderPaymentService).bulkUpdateOrderStatus(orderIds, status);
     },
 
     // --- Admin User Mutations ---
