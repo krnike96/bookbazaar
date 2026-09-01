@@ -123,6 +123,13 @@ export const typeDefs = `#graphql
     razorpayPaymentId: String
   }
 
+  type OrderStatusHistory {
+    id: ID!
+    status: OrderStatus!
+    note: String
+    createdAt: DateTime!
+  }
+
   type Order {
     id: ID!
     userId: ID!
@@ -135,6 +142,7 @@ export const typeDefs = `#graphql
     contactPhone: String
     items: [OrderItem!]!
     payment: Payment
+    statusHistory: [OrderStatusHistory!]!
     createdAt: DateTime!
   }
 

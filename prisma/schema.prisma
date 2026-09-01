@@ -111,6 +111,7 @@ model Order {
 
   items         OrderItem[]
   payment       Payment?
+  statusHistory OrderStatusHistory[]
 
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
@@ -118,6 +119,17 @@ model Order {
   @@index([userId])
   @@index([status])
   @@index([createdAt])
+}
+
+model OrderStatusHistory {
+  id        String      @id @default(uuid())
+  orderId   String
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    OrderStatus
+  note      String?
+  createdAt DateTime    @default(now())
+
+  @@index([orderId])
 }
 
 model OrderItem {

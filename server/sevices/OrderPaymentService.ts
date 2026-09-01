@@ -27,6 +27,17 @@ function verifyRazorpaySignature(
 }
 
 export class OrderPaymentService implements IOrderPaymentService {
+  private async recordStatusHistory(
+    tx: Prisma.TransactionClient | typeof prisma,
+    orderId: string,
+    status: OrderStatus,
+    note: string
+  ): Promise<void> {
+    await tx.orderStatusHistory.create({
+      data: { orderId, status, note },
+    });
+  }
+
   /**
    * Phase 1: Initiate Checkout.
    */
@@ -84,6 +95,7 @@ export class OrderPaymentService implements IOrderPaymentService {
           }
         }
       });
+      await this.recordStatusHistory(tx, order.id, OrderStatus.PENDING, 'Order placed');
       return order;
     });
 
@@ -116,7 +128,8 @@ export class OrderPaymentService implements IOrderPaymentService {
       where: { id: orderId },
       include: {
         payment: true,
-        items: { include: { book: true } }
+        items: { include: { book: true } },
+        statusHistory: { orderBy: { createdAt: 'asc' } },
       }
     });
 
@@ -165,8 +178,13 @@ export class OrderPaymentService implements IOrderPaymentService {
         const updatedOrder = await tx.order.update({
           where: { id: orderId },
           data: { status: OrderStatus.PROCESSING },
-          include: { items: { include: { book: true } } }
+          include: {
+            items: { include: { book: true } },
+            statusHistory: { orderBy: { createdAt: 'asc' } },
+          }
         });
+
+        await this.recordStatusHistory(tx, orderId, OrderStatus.PROCESSING, 'Payment verified');
 
         for (const item of updatedOrder.items) {
           const result = await tx.book.updateMany({
@@ -198,6 +216,13 @@ export class OrderPaymentService implements IOrderPaymentService {
           where: { id: orderId },
           data: { status: OrderStatus.CANCELLED },
         });
+        await prisma.orderStatusHistory.create({
+          data: {
+            orderId,
+            status: OrderStatus.CANCELLED,
+            note: 'Order cancelled: item sold out during checkout, payment requires manual refund',
+          },
+        });
         await prisma.payment.update({
           where: { id: order.payment!.id },
           data: { status: PaymentStatus.FAILED, razorpayPaymentId },
@@ -221,7 +246,10 @@ export class OrderPaymentService implements IOrderPaymentService {
   async getUserOrders(userId: string): Promise<unknown[]> {
     return prisma.order.findMany({
       where: { userId },
-      include: { items: { include: { book: true } } },
+      include: {
+        items: { include: { book: true } },
+        statusHistory: { orderBy: { createdAt: 'asc' } },
+      },
       orderBy: { createdAt: 'desc' }
     });
   }
@@ -235,6 +263,7 @@ export class OrderPaymentService implements IOrderPaymentService {
         user: true,
         items: { include: { book: true } },
         payment: true,
+        statusHistory: { orderBy: { createdAt: 'asc' } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -281,6 +310,7 @@ export class OrderPaymentService implements IOrderPaymentService {
           user: true,
           items: { include: { book: true } },
           payment: true,
+          statusHistory: { orderBy: { createdAt: 'asc' } },
         },
         orderBy,
         skip: skip || 0,
@@ -296,19 +326,24 @@ export class OrderPaymentService implements IOrderPaymentService {
     if (!orderId) throw new Error('Order ID is required.');
     if (!status) throw new Error('Order status is required.');
 
-    const order = await prisma.order.findUnique({
-      where: { id: orderId },
-    });
+    const order = await prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw new Error(`Order with id '${orderId}' not found.`);
 
-    return prisma.order.update({
-      where: { id: orderId },
-      data: { status },
-      include: {
-        user: true,
-        items: { include: { book: true } },
-        payment: true,
-      },
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id: orderId },
+        data: { status },
+        include: {
+          user: true,
+          items: { include: { book: true } },
+          payment: true,
+          statusHistory: { orderBy: { createdAt: 'asc' } },
+        },
+      });
+      if (order.status !== status) {
+        await this.recordStatusHistory(tx, orderId, status, `Status updated to ${status} by admin`);
+      }
+      return updated;
     });
   }
 
@@ -316,10 +351,29 @@ export class OrderPaymentService implements IOrderPaymentService {
     if (!orderIds || orderIds.length === 0) throw new Error('Order IDs are required.');
     if (!status) throw new Error('Order status is required.');
 
+    const beforeOrders = await prisma.order.findMany({
+      where: { id: { in: orderIds } },
+      select: { id: true, status: true },
+    });
+
     await prisma.order.updateMany({
       where: { id: { in: orderIds } },
       data: { status },
     });
+
+    const changedIds = beforeOrders
+      .filter((o) => o.status !== status)
+      .map((o) => o.id);
+
+    if (changedIds.length > 0) {
+      await prisma.orderStatusHistory.createMany({
+        data: changedIds.map((orderId) => ({
+          orderId,
+          status,
+          note: `Status updated to ${status} via bulk admin action`,
+        })),
+      });
+    }
 
     return prisma.order.findMany({
       where: { id: { in: orderIds } },
@@ -327,6 +381,7 @@ export class OrderPaymentService implements IOrderPaymentService {
         user: true,
         items: { include: { book: true } },
         payment: true,
+        statusHistory: { orderBy: { createdAt: 'asc' } },
       },
     });
   }
