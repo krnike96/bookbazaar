@@ -40,6 +40,12 @@ export default function OrdersPage() {
             totalAmount
             status
             createdAt
+            statusHistory {
+              id
+              status
+              note
+              createdAt
+            }
             items {
               id
               quantity

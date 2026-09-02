@@ -46,6 +46,12 @@ const GET_USER_ORDERS = `#graphql
       totalAmount
       status
       createdAt
+      statusHistory {
+        id
+        status
+        note
+        createdAt
+      }
       items {
         id
         quantity

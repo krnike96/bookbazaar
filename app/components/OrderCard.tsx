@@ -13,12 +13,20 @@ export interface OrderItem {
   };
 }
 
+export interface OrderStatusHistoryEntry {
+  id: string;
+  status: Order['status'];
+  note: string | null;
+  createdAt: string;
+}
+
 export interface Order {
   id: string;
   totalAmount: number;
   status: 'PENDING' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
   createdAt: string;
   items: OrderItem[];
+  statusHistory: OrderStatusHistoryEntry[];
 }
 
 export const statusColorMap: Record<Order['status'], string> = {
@@ -88,6 +96,36 @@ export default function OrderCard({ order }: OrderCardProps) {
           </div>
         ))}
       </div>
+
+      {/* Order History */}
+      {order.statusHistory && order.statusHistory.length > 0 && (
+        <div className="pt-3 border-t border-border-subtle space-y-2">
+          <p className="font-mono text-[0.7rem] text-text-muted uppercase tracking-wider">
+            order history
+          </p>
+          <div className="space-y-1.5">
+            {order.statusHistory.map((entry) => (
+              <div key={entry.id} className="flex items-baseline gap-3 text-[0.8rem]">
+                <span className={`font-mono text-[0.7rem] uppercase tracking-wider ${statusColorMap[entry.status]}`}>
+                  {entry.status.toLowerCase()}
+                </span>
+                <span className="text-text-primary flex-1">
+                  {entry.note}
+                </span>
+                <time
+                  dateTime={entry.createdAt}
+                  className="font-mono text-[0.65rem] text-text-muted whitespace-nowrap"
+                >
+                  {new Date(entry.createdAt).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                  })}
+                </time>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Total */}
       <div className="pt-2 border-t border-border-subtle text-right">
