@@ -45,6 +45,7 @@ model User {
   cart      Cart?
   orders    Order[]
   addresses Address[] // new: user's saved addresses
+  wishlist  Wishlist[]
 }
 
 model Category {
@@ -68,6 +69,7 @@ model Book {
 
   cartItems   CartItem[]
   orderItems  OrderItem[]
+  wishlistedBy Wishlist[]
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -172,4 +174,15 @@ model Address {
   updatedAt   DateTime @updatedAt
 
   @@index([userId, isDefault])
+}
+
+model Wishlist {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookId    String
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, bookId])
 }

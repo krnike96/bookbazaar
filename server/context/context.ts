@@ -6,6 +6,7 @@ import { BookService } from '../sevices/BookService';
 import { CartService } from '../sevices/CartService';
 import { OrderPaymentService } from '../sevices/OrderPaymentService';
 import { AddressService } from '../sevices/AddressService';
+import { WishlistService } from '../sevices/WishlistService';
 import { Role } from '../../generated/prisma/enums';
 
 // Instantiate our core services as singletons
@@ -14,6 +15,7 @@ const bookService = new BookService();
 const cartService = new CartService();
 const orderPaymentService = new OrderPaymentService();
 const addressService = new AddressService();
+const wishlistService = new WishlistService();
 
 /**
  * Context Factory
@@ -44,6 +46,7 @@ export async function createContext(req: NextRequest): Promise<GraphQLContext> {
       cart: cartService,
       orderPayment: orderPaymentService,
       address: addressService,
+      wishlist: wishlistService,
     },
   };
 }

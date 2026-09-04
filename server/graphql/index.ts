@@ -251,6 +251,7 @@ export const typeDefs = `#graphql
     getUserOrders: [Order!]!
     addresses: [Address!]!
     address(id: ID!): Address
+    getWishlist: [Book!]!
     # Admin queries
     orders(status: OrderStatus): [Order!]!
     users: [User!]!
@@ -283,6 +284,7 @@ export const typeDefs = `#graphql
     signup(input: SignupInput!): AuthResponse!
     login(input: LoginInput!): AuthResponse!
     updateUserPhone(phone: String!): User!
+    toggleWishlist(bookId: ID!): Boolean!
     addItemToCart(bookId: ID!, quantity: Int!): Cart!
     updateCartItemQuantity(itemId: ID!, quantity: Int!): Cart!
     removeItemFromCart(itemId: ID!): Cart!
@@ -366,6 +368,11 @@ export const resolvers = {
     address: async (_parent: unknown, { id }: { id: string }, context: GraphQLContext) => {
       if (!context.userId) throw new Error('Authentication required.');
       return context.services.address.getAddressById(id, context.userId);
+    },
+
+    getWishlist: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      return context.services.wishlist.getWishlist(context.userId);
     },
 
     // Admin queries
@@ -463,6 +470,15 @@ export const resolvers = {
           updatedAt: true,
         },
       });
+    },
+
+    toggleWishlist: async (
+      _parent: unknown,
+      { bookId }: { bookId: string },
+      context: GraphQLContext
+    ) => {
+      if (!context.userId) throw new Error('Authentication required.');
+      return context.services.wishlist.toggleWishlist(context.userId, bookId);
     },
 
     // --- Cart Mutations (admin block) ---

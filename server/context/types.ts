@@ -61,6 +61,11 @@ export interface IAddressService {
   setDefaultAddress(userId: string, id: string): Promise<unknown>;
 }
 
+export interface IWishlistService {
+  toggleWishlist(userId: string, bookId: string): Promise<boolean>;
+  getWishlist(userId: string): Promise<unknown[]>;
+}
+
 // Global Dependency Injection Container Contract for GraphQL
 export interface GraphQLContext {
   userId: string | null;
@@ -71,5 +76,6 @@ export interface GraphQLContext {
     cart: ICartService;
     orderPayment: IOrderPaymentService;
     address: IAddressService;
+    wishlist: IWishlistService;
   };
 }
