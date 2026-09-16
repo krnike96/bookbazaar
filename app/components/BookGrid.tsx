@@ -45,6 +45,55 @@ export default function BookGrid() {
   const [addingBookId, setAddingBookId] = useState<string | null>(null);
   const [authErrorBookId, setAuthErrorBookId] = useState<string | null>(null);
   const [sort, setSort] = useState<SortOption>('CREATED_DESC');
+  const [wishlistedIds, setWishlistedIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!user) {
+      setWishlistedIds(new Set());
+      return;
+    }
+    const query = `#graphql
+      query GetWishlist {
+        getWishlist {
+          id
+        }
+      }
+    `;
+    fetchGraphQL<{ getWishlist: { id: string }[] }>(query).then(({ data }) => {
+      if (data?.getWishlist) {
+        setWishlistedIds(new Set(data.getWishlist.map((b) => b.id)));
+      }
+    });
+  }, [user]);
+
+  const handleToggleWishlist = async (bookId: string) => {
+    if (!user) {
+      setAuthErrorBookId(bookId);
+      setTimeout(() => {
+        setAuthErrorBookId((current) => (current === bookId ? null : current));
+      }, 1500);
+      return;
+    }
+    setWishlistedIds((prev) => {
+      const next = new Set(prev);
+      next.has(bookId) ? next.delete(bookId) : next.add(bookId);
+      return next;
+    });
+    const mutation = `#graphql
+      mutation ToggleWishlist($bookId: ID!) {
+        toggleWishlist(bookId: $bookId)
+      }
+    `;
+    const { data, errors } = await fetchGraphQL<{ toggleWishlist: boolean }>(mutation, { bookId });
+    if (errors || data?.toggleWishlist === undefined) {
+      // Revert the optimistic update on failure
+      setWishlistedIds((prev) => {
+        const next = new Set(prev);
+        next.has(bookId) ? next.delete(bookId) : next.add(bookId);
+        return next;
+      });
+    }
+  };
 
   const fetchCatalogBooks = useCallback(async () => {
     setLoading(true);
@@ -296,6 +345,19 @@ export default function BookGrid() {
               <div key={book.id} className="flex flex-col justify-between space-y-3 sm:space-y-4 border border-transparent">
                 <Link href={ROUTES.BOOK(book.id)} className="group flex flex-col space-y-3 sm:space-y-4 block cursor-pointer">
                   <div className="w-full aspect-[3/4] bg-[#eae6dc] border border-border-subtle flex items-center justify-center p-3 sm:p-6 transition-editorial group-hover:border-text-muted relative">
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleToggleWishlist(book.id);
+                      }}
+                      className={`absolute top-2 right-2 z-10 text-lg transition-editorial ${
+                        wishlistedIds.has(book.id) ? 'text-accent-cta' : 'text-text-muted hover:text-text-primary'
+                      }`}
+                      aria-label={wishlistedIds.has(book.id) ? 'Remove from wishlist' : 'Add to wishlist'}
+                    >
+                      {wishlistedIds.has(book.id) ? '♥' : '♡'}
+                    </button>
                     {book.coverImage ? (
                       <div className="relative w-full h-full">
                         <Image

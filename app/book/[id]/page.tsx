@@ -31,6 +31,7 @@ export default function BookDetailPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [adding, setAdding] = useState<boolean>(false);
   const [authError, setAuthError] = useState<boolean>(false);
+  const [isWishlisted, setIsWishlisted] = useState<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -60,6 +61,39 @@ export default function BookDetailPage() {
     fetchProductDetails();
     return () => { isMounted = false; };
   }, [id]);
+
+  useEffect(() => {
+    if (!user || !book) return;
+    const query = `#graphql
+      query GetWishlist {
+        getWishlist {
+          id
+        }
+      }
+    `;
+    fetchGraphQL<{ getWishlist: { id: string }[] }>(query).then(({ data }) => {
+      if (data?.getWishlist) {
+        setIsWishlisted(data.getWishlist.some((b) => b.id === book.id));
+      }
+    });
+  }, [user, book]);
+
+  const handleToggleWishlist = async () => {
+    if (!user) {
+      setAuthError(true);
+      setTimeout(() => setAuthError(false), 1500);
+      return;
+    }
+    if (!book) return;
+    setIsWishlisted((prev) => !prev);
+    const mutation = `#graphql
+      mutation ToggleWishlist($bookId: ID!) {
+        toggleWishlist(bookId: $bookId)
+      }
+    `;
+    const { errors } = await fetchGraphQL(mutation, { bookId: book.id });
+    if (errors) setIsWishlisted((prev) => !prev); // revert on failure
+  };
 
   const handleAppendToBasket = async () => {
     // Prevent admin from adding
@@ -168,11 +202,11 @@ export default function BookDetailPage() {
               </p>
             </div>
 
-            <div className="pt-6">
+            <div className="pt-6 flex items-center gap-3">
               <button
                 onClick={handleAppendToBasket}
                 disabled={isDisabled}
-                className={`w-full font-mono text-[0.85rem] uppercase tracking-wider py-3 sm:py-4 transition-editorial select-none border block cursor-pointer text-center ${
+                className={`flex-1 font-mono text-[0.85rem] uppercase tracking-wider py-3 sm:py-4 transition-editorial select-none border block cursor-pointer text-center ${
                   isDisabled
                     ? 'border-border-subtle text-text-muted cursor-not-allowed bg-transparent'
                     : authError
@@ -190,6 +224,19 @@ export default function BookDetailPage() {
                   : adding
                   ? 'adding...'
                   : 'append to collection bucket'}
+              </button>
+
+              <button
+                onClick={handleToggleWishlist}
+                className={`font-mono text-xl py-3 sm:py-4 px-4 sm:px-5 transition-editorial border select-none cursor-pointer ${
+                  isWishlisted
+                    ? 'border-accent-cta text-accent-cta'
+                    : 'border-border-subtle text-text-muted hover:border-text-primary hover:text-text-primary'
+                }`}
+                style={{ borderRadius: '0px' }}
+                aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+              >
+                {isWishlisted ? '♥' : '♡'}
               </button>
             </div>
           </div>

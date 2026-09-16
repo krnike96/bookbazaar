@@ -9,6 +9,15 @@ import { fetchGraphQL } from '../lib/graphqlClient';
 import AddressFormModal, { Address } from '../components/AddressFormModal';
 import OrderCard, { Order } from '../components/OrderCard';
 import { ROUTES, PHONE_NUMBER_LENGTH } from '../lib/constants';
+import { formatPrice } from '../lib/utils';
+
+interface Book {
+  id: string;
+  title: string;
+  author: string;
+  price: number;
+  coverImage: string | null;
+}
 
 // --- Queries & Mutations ---
 const UPDATE_USER_PHONE = `#graphql
@@ -91,6 +100,10 @@ export default function ProfilePage() {
   const [ordersLoading, setOrdersLoading] = useState<boolean>(true);
   const [ordersError, setOrdersError] = useState<string | null>(null);
 
+  // --- Wishlist state ---
+  const [wishlist, setWishlist] = useState<Book[]>([]);
+  const [wishlistLoading, setWishlistLoading] = useState<boolean>(true);
+
   // Redirect if not authenticated
   useEffect(() => {
     if (!authLoading && !user) {
@@ -105,6 +118,40 @@ export default function ProfilePage() {
       setPhoneInput(user.phone || '');
     }
   }, [user]);
+
+  // Fetch wishlist on mount and when user changes
+  useEffect(() => {
+    if (user) {
+      setWishlistLoading(true);
+      const query = `#graphql
+        query GetWishlist {
+          getWishlist {
+            id
+            title
+            author
+            price
+            coverImage
+          }
+        }
+      `;
+      fetchGraphQL<{ getWishlist: Book[] }>(query).then(({ data }) => {
+        if (data?.getWishlist) setWishlist(data.getWishlist);
+        setWishlistLoading(false);
+      });
+    }
+  }, [user]);
+
+  const handleRemoveFromWishlist = async (bookId: string) => {
+    const mutation = `#graphql
+      mutation ToggleWishlist($bookId: ID!) {
+        toggleWishlist(bookId: $bookId)
+      }
+    `;
+    const { errors } = await fetchGraphQL(mutation, { bookId });
+    if (!errors) {
+      setWishlist((prev) => prev.filter((b) => b.id !== bookId));
+    }
+  };
 
   // Fetch orders on mount and when user changes
   useEffect(() => {
@@ -349,6 +396,53 @@ export default function ProfilePage() {
                       className="font-mono text-[0.75rem] text-accent-cta hover:underline disabled:text-text-muted transition-editorial"
                     >
                       {deletingId === addr.id ? '...' : 'delete'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Saved Books Section */}
+        <section className="mb-12 border border-border-subtle p-6 md:p-8 space-y-6">
+          <h2 className="font-mono text-[0.85rem] uppercase tracking-wider text-text-muted">
+            saved books
+          </h2>
+
+          {wishlistLoading ? (
+            <p className="font-mono text-[0.85rem] text-text-muted animate-pulse">loading saved books...</p>
+          ) : wishlist.length === 0 ? (
+            <p className="font-serif text-[1rem] text-text-muted italic py-4">
+              you have no saved books in your wishlist.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {wishlist.map((book) => (
+                <div
+                  key={book.id}
+                  className="border border-border-subtle p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1 flex-1">
+                    <Link
+                      href={ROUTES.BOOK(book.id)}
+                      className="font-serif font-medium text-text-primary hover:text-accent-cta transition-editorial block"
+                    >
+                      {book.title}
+                    </Link>
+                    <p className="font-mono text-[0.8rem] text-text-muted">
+                      by {book.author.toLowerCase()}
+                    </p>
+                    <p className="font-mono text-[0.85rem] font-medium text-text-primary pt-1">
+                      {formatPrice(book.price)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => handleRemoveFromWishlist(book.id)}
+                      className="font-mono text-[0.75rem] text-accent-cta hover:underline transition-editorial"
+                    >
+                      remove
                     </button>
                   </div>
                 </div>
